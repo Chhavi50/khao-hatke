@@ -2,13 +2,12 @@
 
 Find food. Compare deals. Eat better.
 
-## Status: Phases 1–4 complete (Foundation, Homepage, Discovery, Detail)
+## Status: Phases 1–5 complete (Foundation, Homepage, Discovery, Detail, Deals + Compare)
 
 Next.js 14 (App Router) + TypeScript + Tailwind, a design system, Navbar/
-Footer, a full homepage, `/restaurants` (search + filters + sort), and
-`/restaurants/[id]` (hero, gallery, menu, price comparison, reviews,
-similar restaurants) — all on clearly-labeled mock data. No database, auth,
-AI, or maps yet — those come in later phases per the product spec.
+Footer, homepage, `/restaurants`, `/restaurants/[id]`, `/deals`, and
+`/compare` — all on clearly-labeled mock data. No database, auth, AI, or
+maps yet — those come in later phases per the product spec.
 
 ## Run it locally
 

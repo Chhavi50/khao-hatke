@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { fontDisplay, fontBody, fontMono } from "@/lib/fonts";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
+import { CompareProvider } from "@/components/compare-provider";
+import { CompareBar } from "@/components/compare-bar";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -18,9 +20,12 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${fontDisplay.variable} ${fontBody.variable} ${fontMono.variable}`}>
       <body className="flex min-h-screen flex-col">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <CompareProvider>
+          <Navbar />
+          <main className="flex-1 pb-20">{children}</main>
+          <Footer />
+          <CompareBar />
+        </CompareProvider>
       </body>
     </html>
   );

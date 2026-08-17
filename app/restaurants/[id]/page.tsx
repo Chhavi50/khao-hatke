@@ -87,7 +87,11 @@ export default function RestaurantDetailPage({ params }: { params: { id: string 
           </div>
         </div>
 
-        <RestaurantActions name={restaurant.name} address={`${restaurant.address}, ${restaurant.city}`} />
+        <RestaurantActions
+          restaurantId={restaurant.id}
+          name={restaurant.name}
+          address={`${restaurant.address}, ${restaurant.city}`}
+        />
       </div>
 
       {/* Quick info blocks */}

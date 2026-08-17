@@ -1,5 +1,13 @@
 import { restaurants, menuItems, reviews, priceRowsByRestaurant } from "@/data/restaurants";
-import type { MenuItem, PriceRow, Restaurant, Review } from "@/types";
+import { deals } from "@/data/deals";
+import type { Deal, DealCategoryKey, MenuItem, PriceRow, Restaurant, Review } from "@/types";
+import {
+  filterDealsByCategory,
+  searchDeals,
+  sortByValueScore,
+  sortBySavings,
+  sortByExpiry,
+} from "@/services/deals";
 
 /**
  * Thin data-access layer. Every read goes through a function here rather
@@ -52,4 +60,40 @@ export function getSimilarRestaurants(restaurantId: string, limit = 4): Restaura
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map((x) => x.restaurant);
+}
+
+export function getRestaurantsForComparison(ids: string[]): Restaurant[] {
+  return ids
+    .map((id) => getRestaurantById(id))
+    .filter((r): r is Restaurant => r !== undefined);
+}
+
+function restaurantsById(): Map<string, Restaurant> {
+  return new Map(restaurants.map((r) => [r.id, r]));
+}
+
+export function getDeals(): Deal[] {
+  return deals;
+}
+
+export function getDealsByCategory(category: DealCategoryKey, query = ""): Deal[] {
+  const byId = restaurantsById();
+  const searched = searchDeals(deals, byId, query);
+  return filterDealsByCategory(searched, byId, category);
+}
+
+export function getBestValueDeals(limit = 3): Deal[] {
+  return sortByValueScore(deals, restaurantsById()).slice(0, limit);
+}
+
+export function getBiggestSavingsDeals(limit = 3): Deal[] {
+  return sortBySavings(deals).slice(0, limit);
+}
+
+export function getExpiringDeals(limit = 3): Deal[] {
+  return sortByExpiry(deals).slice(0, limit);
+}
+
+export function getDealRestaurant(deal: Deal): Restaurant | undefined {
+  return getRestaurantById(deal.restaurantId);
 }

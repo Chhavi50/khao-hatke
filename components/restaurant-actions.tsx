@@ -1,11 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Heart, Share2, Navigation } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Heart, Share2, Navigation, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useCompare } from "@/components/compare-provider";
 
-export function RestaurantActions({ name, address }: { name: string; address: string }) {
+export function RestaurantActions({
+  restaurantId,
+  name,
+  address,
+}: {
+  restaurantId: string;
+  name: string;
+  address: string;
+}) {
   const [saved, setSaved] = useState(false);
+  const router = useRouter();
+  const { addToCompare } = useCompare();
 
   async function handleShare() {
     const shareData = { title: name, text: `Check out ${name} on Khao Hatke`, url: typeof window !== "undefined" ? window.location.href : "" };
@@ -23,6 +35,11 @@ export function RestaurantActions({ name, address }: { name: string; address: st
   function handleDirections() {
     const query = encodeURIComponent(address);
     window.open(`https://www.google.com/maps/search/?api=1&query=${query}`, "_blank", "noopener,noreferrer");
+  }
+
+  function handleComparePrices() {
+    addToCompare(restaurantId);
+    router.push("/compare");
   }
 
   return (
@@ -53,6 +70,14 @@ export function RestaurantActions({ name, address }: { name: string; address: st
       >
         <Navigation className="h-4 w-4" />
         Directions
+      </button>
+      <button
+        type="button"
+        onClick={handleComparePrices}
+        className="flex items-center gap-2 rounded-full bg-chili px-4 py-2 text-sm font-semibold text-paper hover:bg-chili-600"
+      >
+        <Scale className="h-4 w-4" />
+        Compare prices
       </button>
     </div>
   );

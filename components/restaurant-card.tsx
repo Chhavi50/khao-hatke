@@ -4,6 +4,7 @@ import { MapPin, Heart } from "lucide-react";
 import type { Restaurant } from "@/types";
 import { Rating } from "@/components/rating";
 import { DealBadge } from "@/components/deal-badge";
+import { CompareButton } from "@/components/compare-button";
 import { cn } from "@/lib/utils";
 
 interface RestaurantCardProps {
@@ -13,6 +14,7 @@ interface RestaurantCardProps {
 
 export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
   const {
+    id,
     slug,
     name,
     image,
@@ -72,14 +74,9 @@ export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
           {city} · {distanceKm} km away · ₹{priceForTwo} for two
         </div>
 
-        <div className="mt-auto flex items-end justify-between pt-2">
+        <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <DealBadge listedPrice={listedPrice} bestPrice={bestPrice} />
-          <Link
-            href={`/restaurants/${slug}`}
-            className="rounded-full border border-line px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-ink hover:bg-ink hover:text-paper"
-          >
-            Compare
-          </Link>
+          <CompareButton restaurantId={id} restaurantName={name} />
         </div>
       </div>
     </article>

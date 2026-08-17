@@ -126,3 +126,24 @@ export interface PriceRow {
   discount: number;
   finalPrice: number;
 }
+
+export type DealCategoryKey =
+  | "all"
+  | "food"
+  | "cafes"
+  | "fast-food"
+  | "offers"
+  | "biggest-savings"
+  | "popular";
+
+export interface Deal {
+  id: string;
+  restaurantId: string;
+  title: string;
+  platform: string;
+  originalPrice: number;
+  currentPrice: number;
+  expiresAt: string; // ISO date
+}
+
+export const MAX_COMPARE = 3;
