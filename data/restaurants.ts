@@ -185,6 +185,90 @@ export const restaurants: Restaurant[] = [
     listedPrice: 260,
     offer: "Free add-on with any bowl",
   },
+  {
+    id: "r7",
+    slug: "the-pizza-cafe-chandigarh",
+    name: "The Pizza Cafe",
+    description: "Casual pizza cafe with thin crusts, garlic knots, and a weekday student deal.",
+    image:
+      "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?q=80&w=1200&auto=format&fit=crop",
+    images: [
+      "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?q=80&w=1200&auto=format&fit=crop",
+      "https://images.unsplash.com/photo-1571997478779-2adcbbe9ab2f?q=80&w=1200&auto=format&fit=crop",
+    ],
+    city: "Chandigarh",
+    address: "Sector 15 Market, Chandigarh",
+    category: "Cafe",
+    cuisines: ["Pizza", "Cafe"],
+    tags: ["Friends", "Study"],
+    features: ["Wifi", "Dine-in", "Delivery"],
+    rating: 4.1,
+    reviewCount: 288,
+    priceForTwo: 380,
+    distanceKm: 0.8,
+    openNow: true,
+    openingHours: "11:00 AM – 11:00 PM",
+    isVeg: true,
+    bestPrice: 229,
+    listedPrice: 299,
+    offer: "20% off on personal pizzas",
+  },
+  {
+    id: "r8",
+    slug: "oven-story-mohali",
+    name: "Oven Story",
+    description: "Wood-fired pizzas and loaded sides — reliable delivery and late-night slices.",
+    image:
+      "https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=1200&auto=format&fit=crop",
+    images: [
+      "https://images.unsplash.com/photo-1541745537411-b8046dc6d66c?q=80&w=1200&auto=format&fit=crop",
+      "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?q=80&w=1200&auto=format&fit=crop",
+    ],
+    city: "Mohali",
+    address: "Sector 70, Mohali",
+    category: "Fast Food",
+    cuisines: ["Pizza", "Italian"],
+    tags: ["Friends", "Late Night"],
+    features: ["Delivery", "Dine-in"],
+    rating: 4.6,
+    reviewCount: 540,
+    priceForTwo: 280,
+    distanceKm: 4.2,
+    openNow: true,
+    openingHours: "12:00 PM – 1:00 AM",
+    isVeg: false,
+    bestPrice: 199,
+    listedPrice: 349,
+    offer: "Buy 1 Get 1 on medium pizzas",
+  },
+  {
+    id: "r9",
+    slug: "wok-lane-chandigarh",
+    name: "Wok Lane",
+    description: "Hakka noodles, dumplings, and chilli gravy — a neighbourhood Chinese favourite.",
+    image:
+      "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?q=80&w=1200&auto=format&fit=crop",
+    images: [
+      "https://images.unsplash.com/photo-1582878826629-29b7ad1cdc43?q=80&w=1200&auto=format&fit=crop",
+      "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?q=80&w=1200&auto=format&fit=crop",
+    ],
+    city: "Chandigarh",
+    address: "Sector 22, Chandigarh",
+    category: "Restaurant",
+    cuisines: ["Chinese"],
+    tags: ["Friends", "Late Night"],
+    features: ["Delivery", "Dine-in"],
+    rating: 4.3,
+    reviewCount: 412,
+    priceForTwo: 420,
+    distanceKm: 1.6,
+    openNow: true,
+    openingHours: "12:00 PM – 11:00 PM",
+    isVeg: false,
+    bestPrice: 249,
+    listedPrice: 320,
+    offer: "15% off on combos",
+  },
 ];
 
 /**
@@ -223,6 +307,18 @@ export const menuItems: MenuItem[] = [
   // Green Bowl Co. (r6)
   { id: "m601", restaurantId: "r6", name: "Quinoa Power Bowl", description: "Quinoa, roasted chickpeas, avocado, tahini dressing.", category: "Main Course", price: 320, image: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?q=80&w=600&auto=format&fit=crop", popular: true },
   { id: "m602", restaurantId: "r6", name: "Cold-Pressed Green Juice", description: "Spinach, cucumber, apple, ginger.", category: "Beverages", price: 180, image: "https://images.unsplash.com/photo-1610970881699-44a5587cabec?q=80&w=600&auto=format&fit=crop", popular: true },
+
+  // The Pizza Cafe (r7)
+  { id: "m701", restaurantId: "r7", name: "Farmhouse Pizza", description: "Peppers, onion, corn, mozzarella.", category: "Pizza", price: 299, image: "https://images.unsplash.com/photo-1571997478779-2adcbbe9ab2f?q=80&w=600&auto=format&fit=crop", popular: true },
+  { id: "m702", restaurantId: "r7", name: "Garlic Knots", description: "Butter, parsley, side of marinara.", category: "Starters", price: 149, image: "https://images.unsplash.com/photo-1619535860116-ea80b83a0c5e?q=80&w=600&auto=format&fit=crop" },
+
+  // Oven Story (r8)
+  { id: "m801", restaurantId: "r8", name: "BBQ Chicken Pizza", description: "Smoky barbecue base, chicken, onion.", category: "Pizza", price: 349, image: "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?q=80&w=600&auto=format&fit=crop", popular: true },
+  { id: "m802", restaurantId: "r8", name: "Cheese Burst Pizza", description: "Liquid cheese core with herb seasoning.", category: "Pizza", price: 399, image: "https://images.unsplash.com/photo-1604382354936-07c5d9983bd3?q=80&w=600&auto=format&fit=crop", popular: true },
+
+  // Wok Lane (r9)
+  { id: "m901", restaurantId: "r9", name: "Hakka Noodles", description: "Wok-tossed veggies, soy, chilli.", category: "Main Course", price: 249, image: "https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?q=80&w=600&auto=format&fit=crop", popular: true },
+  { id: "m902", restaurantId: "r9", name: "Chilli Paneer", description: "Crispy paneer in Indo-Chinese gravy.", category: "Starters", price: 280, image: "https://images.unsplash.com/photo-1626132647523-66f0bf380132?q=80&w=600&auto=format&fit=crop", popular: true },
 ];
 
 /**
@@ -247,6 +343,10 @@ export const reviews: Review[] = [
 
   { id: "rv601", restaurantId: "r6", author: "Tanvi J.", rating: 4, text: "Fresh ingredients every time, the quinoa bowl is filling.", date: "2026-06-01" },
   { id: "rv602", restaurantId: "r6", author: "Arjun L.", rating: 5, text: "Best juice bar around, and they don't skimp on portions.", date: "2026-05-06" },
+
+  { id: "rv701", restaurantId: "r7", author: "Sana K.", rating: 4, text: "Farmhouse pizza is consistently good for a study-break dinner.", date: "2026-06-12" },
+  { id: "rv801", restaurantId: "r8", author: "Harsh P.", rating: 5, text: "Cheese burst pizza is the move. Delivery stayed hot.", date: "2026-06-09" },
+  { id: "rv901", restaurantId: "r9", author: "Nisha V.", rating: 4, text: "Hakka noodles have the right amount of wok heat.", date: "2026-06-03" },
 ];
 
 /**

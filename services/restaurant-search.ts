@@ -1,4 +1,5 @@
-import type { Restaurant, RestaurantFilters, SortKey } from "@/types";
+import type { Cuisine, Restaurant, RestaurantCategory, RestaurantFilters, SortKey } from "@/types";
+import { emptyFilters } from "@/types";
 import { getMenuItems } from "@/lib/data";
 
 /** Returns true if the restaurant's price-for-two falls in the given bucket. */
@@ -33,18 +34,130 @@ export const DISTANCE_OPTIONS = [
   { key: 10, label: "Under 10 km" },
 ];
 
+export const MAX_SEARCH_LENGTH = 80;
+
+/** Empty search is valid (show everything). Non-empty queries need a letter. */
+export function validateSearchQuery(query: string): string | null {
+  const trimmed = query.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > MAX_SEARCH_LENGTH) {
+    return "Search is too long. Keep it under 80 characters.";
+  }
+  if (!/[a-zA-Z]/.test(trimmed)) {
+    return "Enter a dish, cuisine, or restaurant name.";
+  }
+  return null;
+}
+
+export type ActiveFilterChip = {
+  id: string;
+  label: string;
+};
+
+export function getActiveFilterChips(filters: RestaurantFilters): ActiveFilterChip[] {
+  const chips: ActiveFilterChip[] = [];
+
+  filters.categories.forEach((c) => chips.push({ id: `category:${c}`, label: c }));
+  filters.cuisines.forEach((c) => chips.push({ id: `cuisine:${c}`, label: c }));
+  filters.priceBuckets.forEach((key) => {
+    const bucket = PRICE_BUCKETS.find((b) => b.key === key);
+    chips.push({ id: `price:${key}`, label: bucket?.label ?? key });
+  });
+  if (filters.minRating !== null) {
+    chips.push({ id: "rating", label: `${filters.minRating.toFixed(1)}+ ⭐` });
+  }
+  if (filters.maxDistanceKm !== null) {
+    const option = DISTANCE_OPTIONS.find((d) => d.key === filters.maxDistanceKm);
+    chips.push({ id: "distance", label: option?.label ?? `Under ${filters.maxDistanceKm} km` });
+  }
+  if (filters.openNow) chips.push({ id: "openNow", label: "Open Now" });
+  if (filters.offersOnly) chips.push({ id: "offersOnly", label: "Deals Available" });
+  if (filters.vegOnly) chips.push({ id: "vegOnly", label: "Vegetarian" });
+  filters.features.forEach((f) => chips.push({ id: `feature:${f}`, label: f }));
+
+  return chips;
+}
+
+export function removeFilterChip(filters: RestaurantFilters, chipId: string): RestaurantFilters {
+  const [group, ...rest] = chipId.split(":");
+  const value = rest.join(":");
+
+  switch (group) {
+    case "category":
+      return { ...filters, categories: filters.categories.filter((c) => c !== value) };
+    case "cuisine":
+      return { ...filters, cuisines: filters.cuisines.filter((c) => c !== value) };
+    case "price":
+      return { ...filters, priceBuckets: filters.priceBuckets.filter((b) => b !== value) };
+    case "feature":
+      return { ...filters, features: filters.features.filter((f) => f !== value) };
+    case "rating":
+      return { ...filters, minRating: null };
+    case "distance":
+      return { ...filters, maxDistanceKm: null };
+    case "openNow":
+      return { ...filters, openNow: false };
+    case "offersOnly":
+      return { ...filters, offersOnly: false };
+    case "vegOnly":
+      return { ...filters, vegOnly: false };
+    default:
+      return filters;
+  }
+}
+
+const CATEGORY_QUERY_MAP: Record<string, { categories?: RestaurantCategory[]; cuisines?: Cuisine[] }> = {
+  cafe: { categories: ["Cafe"] },
+  pizza: { cuisines: ["Pizza"] },
+  burgers: { cuisines: ["Burgers"] },
+  chinese: { cuisines: ["Chinese"] },
+  indian: { cuisines: ["Indian"] },
+  desserts: { cuisines: ["Desserts"] },
+  healthy: { cuisines: ["Healthy"] },
+  breakfast: { cuisines: ["Breakfast"] },
+};
+
+/** Applies homepage links like `/restaurants?category=pizza`. */
+export function filtersFromCategoryParam(category: string | null): RestaurantFilters {
+  if (!category) return emptyFilters;
+  const mapped = CATEGORY_QUERY_MAP[category.trim().toLowerCase()];
+  if (!mapped) return emptyFilters;
+  return {
+    ...emptyFilters,
+    categories: mapped.categories ?? [],
+    cuisines: mapped.cuisines ?? [],
+  };
+}
+
+export function getSearchSuggestions(list: Restaurant[], query: string, limit = 6): string[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+
+  const seen = new Set<string>();
+  const suggestions: string[] = [];
+
+  function add(label: string) {
+    if (suggestions.length >= limit) return;
+    const key = label.toLowerCase();
+    if (seen.has(key) || !key.includes(q)) return;
+    seen.add(key);
+    suggestions.push(label);
+  }
+
+  for (const r of list) add(r.name);
+  for (const r of list) {
+    for (const c of r.cuisines) add(c);
+    add(r.category);
+  }
+  for (const r of list) {
+    for (const item of getMenuItems(r.id)) add(item.name);
+  }
+
+  return suggestions;
+}
+
 export function countActiveFilters(filters: RestaurantFilters): number {
-  return (
-    filters.categories.length +
-    filters.cuisines.length +
-    filters.priceBuckets.length +
-    filters.features.length +
-    (filters.minRating !== null ? 1 : 0) +
-    (filters.maxDistanceKm !== null ? 1 : 0) +
-    (filters.openNow ? 1 : 0) +
-    (filters.offersOnly ? 1 : 0) +
-    (filters.vegOnly ? 1 : 0)
-  );
+  return getActiveFilterChips(filters).length;
 }
 
 export function searchRestaurants(list: Restaurant[], query: string): Restaurant[] {

@@ -12,9 +12,9 @@ export function RestaurantGrid({ restaurants, onClearFilters }: RestaurantGridPr
     return (
       <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white/50 px-6 py-20 text-center">
         <span className="text-4xl">🍽️</span>
-        <h3 className="mt-4 font-display text-xl font-bold text-ink">Hmm... nothing hatke here.</h3>
+        <h3 className="mt-4 font-display text-xl font-bold text-ink">No restaurants found.</h3>
         <p className="mt-1.5 max-w-sm text-sm text-ink-soft">
-          Try changing your filters or searching for something else.
+          Try another search or clear your filters.
         </p>
         {onClearFilters && (
           <Button variant="outline" size="sm" className="mt-5" onClick={onClearFilters}>
