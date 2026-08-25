@@ -68,6 +68,21 @@ export function getRestaurantsForComparison(ids: string[]): Restaurant[] {
     .filter((r): r is Restaurant => r !== undefined);
 }
 
+export function getRestaurantsByIds(ids: string[]): Restaurant[] {
+  const seen = new Set<string>();
+  const results: Restaurant[] = [];
+
+  for (const id of ids) {
+    const restaurant = getRestaurantById(id);
+    if (restaurant && !seen.has(restaurant.id)) {
+      seen.add(restaurant.id);
+      results.push(restaurant);
+    }
+  }
+
+  return results;
+}
+
 function restaurantsById(): Map<string, Restaurant> {
   return new Map(restaurants.map((r) => [r.id, r]));
 }

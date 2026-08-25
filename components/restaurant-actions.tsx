@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Heart, Share2, Navigation, Scale } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCompare } from "@/components/compare-provider";
+import { useFavorites } from "@/components/favorites-provider";
 
 export function RestaurantActions({
   restaurantId,
@@ -15,9 +15,10 @@ export function RestaurantActions({
   name: string;
   address: string;
 }) {
-  const [saved, setSaved] = useState(false);
   const router = useRouter();
   const { addToCompare } = useCompare();
+  const { isFavorited, toggleFavorite } = useFavorites();
+  const saved = isFavorited(restaurantId);
 
   async function handleShare() {
     const shareData = { title: name, text: `Check out ${name} on Khao Hatke`, url: typeof window !== "undefined" ? window.location.href : "" };
@@ -46,7 +47,7 @@ export function RestaurantActions({
     <div className="flex flex-wrap gap-2">
       <button
         type="button"
-        onClick={() => setSaved((s) => !s)}
+        onClick={() => void toggleFavorite(restaurantId)}
         className={cn(
           "flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
           saved ? "border-chili bg-chili text-paper" : "border-line text-ink hover:border-ink"

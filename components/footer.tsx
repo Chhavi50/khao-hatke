@@ -7,6 +7,7 @@ const COLUMNS = [
       { label: "Restaurants", href: "/restaurants" },
       { label: "Cafes", href: "/restaurants?category=cafe" },
       { label: "Deals", href: "/deals" },
+      { label: "Favorites", href: "/favorites" },
       { label: "Compare prices", href: "/compare" },
     ],
   },

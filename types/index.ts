@@ -147,3 +147,20 @@ export interface Deal {
 }
 
 export const MAX_COMPARE = 3;
+
+/** A saved restaurant for a demo/anonymous user (Phase 6 will tie this to real auth). */
+export interface Favorite {
+  userId: string;
+  restaurantId: string;
+  createdAt: string;
+}
+
+export interface FavoritesListResponse {
+  favorites: Favorite[];
+  restaurantIds: string[];
+}
+
+export interface FavoriteActionResponse {
+  favorite: Favorite;
+  restaurantId: string;
+}

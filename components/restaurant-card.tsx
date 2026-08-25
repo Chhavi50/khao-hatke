@@ -1,3 +1,5 @@
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import { MapPin, Heart } from "lucide-react";
@@ -5,6 +7,7 @@ import type { Restaurant } from "@/types";
 import { Rating } from "@/components/rating";
 import { DealBadge } from "@/components/deal-badge";
 import { CompareButton } from "@/components/compare-button";
+import { useFavorites } from "@/components/favorites-provider";
 import { cn } from "@/lib/utils";
 
 interface RestaurantCardProps {
@@ -29,6 +32,9 @@ export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
     openNow,
   } = restaurant;
 
+  const { isFavorited, toggleFavorite } = useFavorites();
+  const saved = isFavorited(id);
+
   return (
     <article
       className={cn(
@@ -45,10 +51,17 @@ export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
           className="object-cover transition-transform duration-500 group-hover:scale-105"
         />
         <button
-          aria-label={`Save ${name}`}
+          type="button"
+          aria-label={saved ? `Remove ${name} from favorites` : `Save ${name}`}
+          aria-pressed={saved}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void toggleFavorite(id);
+          }}
           className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-paper/90 text-ink shadow-card transition-colors hover:bg-chili hover:text-paper"
         >
-          <Heart className="h-4 w-4" />
+          <Heart className={cn("h-4 w-4", saved && "fill-chili text-chili")} />
         </button>
         {!openNow && (
           <span className="absolute left-3 top-3 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-semibold text-paper">
