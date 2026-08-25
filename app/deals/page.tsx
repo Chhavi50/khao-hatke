@@ -60,7 +60,12 @@ export default function DealsPage() {
       </div>
 
       <div className="mt-6 max-w-3xl">
-        <SearchBar value={query} onValueChange={setQuery} placeholder="Search deals, restaurants, cuisines..." />
+        <SearchBar
+          value={query}
+          onValueChange={setQuery}
+          placeholder="Search deals, restaurants, cuisines..."
+          showSuggestions={false}
+        />
       </div>
 
       <div className="mt-6">

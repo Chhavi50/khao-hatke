@@ -6,7 +6,18 @@ import { PRICE_BUCKETS, RATING_OPTIONS, DISTANCE_OPTIONS } from "@/services/rest
 import { cn } from "@/lib/utils";
 
 const CATEGORIES: RestaurantCategory[] = ["Cafe", "Restaurant", "Fast Food", "Bakery", "Dessert"];
-const CUISINES: Cuisine[] = ["Indian", "Italian", "Chinese", "Continental", "Cafe", "Breakfast"];
+const CUISINES: Cuisine[] = [
+  "Indian",
+  "Chinese",
+  "Italian",
+  "Cafe",
+  "Pizza",
+  "Burgers",
+  "Continental",
+  "Breakfast",
+  "Desserts",
+  "Healthy",
+];
 const FEATURES: Feature[] = ["Wifi", "Study Friendly", "Outdoor Seating", "Delivery", "Dine-in", "Cozy"];
 
 interface FilterPanelProps {
@@ -112,7 +123,7 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
               active={filters.minRating === r}
               onClick={() => onChange({ ...filters, minRating: filters.minRating === r ? null : r })}
             >
-              {r}+
+              {r.toFixed(1)}+
             </Chip>
           ))}
         </div>
@@ -143,7 +154,7 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
               onChange={(e) => onChange({ ...filters, openNow: e.target.checked })}
               className="h-4 w-4 rounded border-line accent-chili"
             />
-            Open now
+            Open Now
           </label>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input
@@ -152,7 +163,7 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
               onChange={(e) => onChange({ ...filters, offersOnly: e.target.checked })}
               className="h-4 w-4 rounded border-line accent-chili"
             />
-            Offers available
+            Deals Available
           </label>
           <label className="flex items-center gap-2 text-sm text-ink">
             <input
