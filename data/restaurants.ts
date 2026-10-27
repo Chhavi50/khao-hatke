@@ -334,7 +334,7 @@ export const menuItems: MenuItem[] = [
 
   // Wok Lane (r9)
   { id: "m901", restaurantId: "r9", name: "Hakka Noodles", description: "Wok-tossed veggies, soy, chilli.", category: "Main Course", price: 249, image: "https://images.unsplash.com/photo-1612929633738-8fe44f7ec841?q=80&w=600&auto=format&fit=crop", popular: true },
-  { id: "m902", restaurantId: "r9", name: "Chilli Paneer", description: "Crispy paneer in Indo-Chinese gravy.", category: "Starters", price: 280, image: "https://images.unsplash.com/photo-1626132647523-66f0bf380132?q=80&w=600&auto=format&fit=crop", popular: true },
+  { id: "m902", restaurantId: "r9", name: "Chilli Paneer", description: "Crispy paneer in Indo-Chinese gravy.", category: "Starters", price: 280, image: "https://images.unsplash.com/photo-1567188040759-fb8a883dc6d8?q=80&w=600&auto=format&fit=crop", popular: true },
 ];
 
 /**

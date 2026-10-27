@@ -41,3 +41,45 @@ export function calculateHaversineDistance(
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return Math.round(R * c * 10) / 10;
 }
+
+export interface Coordinates {
+  lat: number;
+  lng: number;
+}
+
+export interface GeolocationOptions {
+  enableHighAccuracy?: boolean;
+  timeout?: number;
+  maximumAge?: number;
+}
+
+/**
+ * Promisified wrapper around browser navigator.geolocation.getCurrentPosition().
+ * Constructs a native Promise, avoids accessing browser APIs during SSR, and rejects
+ * with structured errors for permission denial, timeout, or lack of device support.
+ */
+export function getCurrentCoordinates(
+  options: GeolocationOptions = { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+): Promise<Coordinates> {
+  return new Promise((resolve, reject) => {
+    if (typeof window === "undefined" || typeof navigator === "undefined" || !("geolocation" in navigator)) {
+      reject(new Error("GEOLOCATION_UNSUPPORTED"));
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        resolve({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+        });
+      },
+      (error) => {
+        const err = new Error(error.message);
+        (err as Error & { code: number }).code = error.code;
+        reject(err);
+      },
+      options
+    );
+  });
+}

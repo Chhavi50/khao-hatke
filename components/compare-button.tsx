@@ -33,16 +33,16 @@ export function CompareButton({ restaurantId, restaurantName, size = "sm", class
       aria-pressed={selected}
       aria-label={selected ? `Remove ${restaurantName} from comparison` : `Add ${restaurantName} to comparison`}
       className={cn(
-        "flex items-center gap-1.5 rounded-full border px-3 font-semibold transition-colors",
+        "flex items-center gap-1.5 rounded-full px-3.5 font-bold transition-all duration-200 active:scale-95",
         size === "sm" ? "py-1.5 text-xs" : "py-2 text-sm",
         selected
-          ? "border-ink bg-ink text-paper"
-          : "border-line text-ink hover:border-ink hover:bg-ink hover:text-paper",
+          ? "orange-glow-btn text-white"
+          : "border border-white/10 bg-white/[0.05] text-stone-300 hover:border-orange-500/40 hover:bg-orange-500/15 hover:text-orange-400",
         className
       )}
     >
-      {selected ? <Check className="h-3.5 w-3.5" /> : <Scale className="h-3.5 w-3.5" />}
-      {selected ? "Added" : "Compare"}
+      {selected ? <Check className="h-3.5 w-3.5 stroke-[2.5]" /> : <Scale className="h-3.5 w-3.5" />}
+      <span>{selected ? "Added" : "Compare"}</span>
     </button>
   );
 }

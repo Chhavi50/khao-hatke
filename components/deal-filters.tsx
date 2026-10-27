@@ -21,8 +21,8 @@ export function DealFilters({ active, onChange }: DealFiltersProps) {
           className={cn(
             "flex shrink-0 items-center gap-1.5 rounded-full border px-4 py-2 text-sm font-medium transition-colors",
             active === cat.key
-              ? "border-ink bg-ink text-paper"
-              : "border-line bg-white/60 text-ink-soft hover:border-ink hover:text-ink"
+              ? "border-chili bg-chili/25 text-white shadow-glow-orange font-bold"
+              : "border-white/10 bg-white/5 text-ink-soft hover:border-white/20 hover:text-ink hover:bg-white/10"
           )}
         >
           <span aria-hidden="true">{cat.emoji}</span>

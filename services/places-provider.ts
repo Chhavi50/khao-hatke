@@ -5,7 +5,7 @@ import type {
   Restaurant,
   RestaurantCategory,
 } from "@/types";
-import { restaurants as demoRestaurants } from "@/data/restaurants";
+import { restaurants as demoRestaurants, menuItems as demoMenuItems } from "@/data/restaurants";
 
 interface GooglePlacePhoto {
   name: string;
@@ -240,21 +240,49 @@ export async function searchRestaurantsWithProvider(options: SearchOptions = {})
 
     if (city) {
       const cityLower = city.toLowerCase();
-      filtered = filtered.filter((r) => r.city.toLowerCase() === cityLower);
-      if (filtered.length === 0) {
-        filtered = demoRestaurants; // fallback to all demo places if selected city has no demo records
+      const cityMatches = filtered.filter((r) => r.city.toLowerCase() === cityLower);
+      if (cityMatches.length > 0) {
+        filtered = cityMatches;
       }
     }
 
     if (query) {
-      const q = query.toLowerCase();
-      filtered = filtered.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          r.cuisines.some((c) => c.toLowerCase().includes(q)) ||
-          r.category.toLowerCase().includes(q) ||
-          r.address.toLowerCase().includes(q)
-      );
+      const q = query.toLowerCase().trim();
+      const matchRestaurant = (r: Restaurant) => {
+        const dishes = demoMenuItems.filter((m) => m.restaurantId === r.id);
+        const haystacks = [
+          r.name,
+          r.category,
+          r.description,
+          r.city,
+          r.address,
+          ...r.cuisines,
+          ...r.tags,
+          ...r.features,
+          ...dishes.map((m) => m.name),
+          ...dishes.map((m) => m.description ?? ""),
+          ...dishes.map((m) => m.category ?? ""),
+        ];
+        if (haystacks.some((h) => h.toLowerCase().includes(q))) return true;
+        const words = q.split(/\s+/).filter((w) => w.length > 2 && !["the", "and", "under", "near", "with", "for"].includes(w));
+        if (words.length > 1) {
+          return words.some((w) => haystacks.some((h) => h.toLowerCase().includes(w)));
+        }
+        return false;
+      };
+
+      const matchedInCity = filtered.filter(matchRestaurant);
+      if (matchedInCity.length > 0) {
+        filtered = matchedInCity;
+      } else {
+        // Fallback across all demonstration restaurants if not in current city subset
+        const matchedAcrossAll = demoRestaurants.filter(matchRestaurant);
+        if (matchedAcrossAll.length > 0) {
+          filtered = matchedAcrossAll;
+        } else {
+          filtered = [];
+        }
+      }
     }
 
     if (category) {

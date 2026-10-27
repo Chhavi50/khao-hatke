@@ -30,21 +30,23 @@ export function LocationSelector({ value, onChange }: LocationSelectorProps = {}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-1.5 rounded-[10px] px-3 py-2.5 text-sm font-medium text-ink hover:bg-paper-dim sm:w-auto"
+        className="flex w-full items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium text-stone-200 transition-colors hover:bg-white/[0.08] hover:text-white sm:w-auto"
       >
-        <MapPin className="h-4 w-4 text-chili" />
-        {city}
-        <ChevronDown className="h-3.5 w-3.5 text-ink-soft" />
+        <MapPin className="h-4 w-4 text-orange-500 shrink-0" />
+        <span className="font-semibold">{city}</span>
+        <ChevronDown className="h-3.5 w-3.5 text-stone-400" />
       </button>
       {open && (
-        <ul className="absolute left-0 top-full z-20 mt-2 w-44 overflow-hidden rounded-xl border border-line bg-white shadow-card">
+        <ul className="absolute left-0 top-full z-30 mt-2 w-48 overflow-hidden rounded-2xl border border-white/10 bg-[#16120E]/95 p-1 shadow-2xl backdrop-blur-xl">
           {CITIES.map((c) => (
             <li key={c}>
               <button
                 type="button"
                 onClick={() => handleSelect(c)}
-                className={`w-full px-4 py-2.5 text-left text-sm hover:bg-paper-dim ${
-                  c === city ? "font-semibold text-chili bg-paper-dim/60" : "text-ink"
+                className={`w-full rounded-xl px-3.5 py-2 text-left text-sm transition-colors ${
+                  c === city
+                    ? "font-semibold text-orange-400 bg-orange-500/15"
+                    : "text-stone-300 hover:bg-white/[0.06] hover:text-white"
                 }`}
               >
                 {c}

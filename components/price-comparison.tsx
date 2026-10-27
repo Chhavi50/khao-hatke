@@ -1,15 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { formatINR } from "@/lib/utils";
 import type { DishPriceComparison, OrderType, PriceRow, PriceVerificationStatus } from "@/types";
-import { Utensils, Bike, ShoppingBag, Info, CheckCircle2, Clock } from "lucide-react";
+import { Utensils, Bike, ShoppingBag, Info, CheckCircle2, Clock, Scale } from "lucide-react";
 
 interface PriceComparisonProps {
   itemName?: string;
   rows?: PriceRow[];
   dishes?: DishPriceComparison[];
   restaurantName?: string;
+  restaurantId?: string;
 }
 
 function OrderTypeIcon({ type }: { type: OrderType }) {
@@ -31,25 +33,25 @@ function VerificationBadge({ status }: { status: PriceVerificationStatus }) {
       return (
         <span
           title="Directly verified from restaurant's physical menu card"
-          className="inline-flex items-center gap-1 rounded-full border border-curry-200 bg-curry-50 px-2 py-0.5 text-[10px] font-semibold text-curry-700"
+          className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400"
         >
-          <CheckCircle2 className="h-3 w-3 text-curry-600" /> In-Store Menu
+          <CheckCircle2 className="h-3 w-3 text-emerald-400" /> In-Store Menu
         </span>
       );
     case "verified_manual":
       return (
         <span
           title="Manually confirmed by Khao Hatke team"
-          className="inline-flex items-center gap-1 rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-semibold text-sky-700"
+          className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300"
         >
-          <CheckCircle2 className="h-3 w-3 text-sky-600" /> Verified Entry
+          <CheckCircle2 className="h-3 w-3 text-sky-400" /> Verified Entry
         </span>
       );
     case "estimated":
       return (
         <span
           title="Estimated based on regional dish averages"
-          className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-800"
+          className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300"
         >
           Estimated Average
         </span>
@@ -59,7 +61,7 @@ function VerificationBadge({ status }: { status: PriceVerificationStatus }) {
       return (
         <span
           title="Simulated aggregator delivery model for demonstration. Not a live quote."
-          className="inline-flex items-center gap-1 rounded-full border border-line bg-paper-dim px-2 py-0.5 text-[10px] font-medium text-ink-soft"
+          className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-stone-400"
         >
           Simulated (Demo)
         </span>
@@ -80,26 +82,51 @@ function isRowCompleteAndAvailable(row: PriceRow): boolean {
   return true;
 }
 
+export interface FeeBreakdown {
+  total: number;
+  knownCount: number;
+  totalComponents: number;
+}
+
+/**
+ * Aggregates secondary price components (platform and packaging fees) using Array.prototype.reduce().
+ * Accurately tracks known vs. missing components to distinguish complete totals from partial or unavailable fees.
+ */
+export function aggregateOtherFees(row: PriceRow): FeeBreakdown {
+  const feeComponents: (number | null | undefined)[] = [row.platformFee, row.packagingFee];
+
+  return feeComponents.reduce<FeeBreakdown>(
+    (acc, fee) => {
+      acc.totalComponents += 1;
+      if (typeof fee === "number" && Number.isFinite(fee) && fee >= 0) {
+        acc.total += fee;
+        acc.knownCount += 1;
+      }
+      return acc;
+    },
+    { total: 0, knownCount: 0, totalComponents: 0 }
+  );
+}
+
 function formatOtherFees(row: PriceRow): string {
   if (row.orderType === "dine-in") return "N/A";
-  const hasPlatform = row.platformFee !== null && row.platformFee !== undefined;
-  const hasPackaging = row.packagingFee !== null && row.packagingFee !== undefined;
+  const { total, knownCount, totalComponents } = aggregateOtherFees(row);
 
-  if (!hasPlatform && !hasPackaging) {
+  if (knownCount === 0) {
     return "Unavailable";
   }
-  if (hasPlatform && hasPackaging) {
-    const sum = (row.platformFee ?? 0) + (row.packagingFee ?? 0);
-    return sum > 0 ? formatINR(sum) : "₹0";
+  if (knownCount === totalComponents) {
+    return total > 0 ? formatINR(total) : "₹0";
   }
-  const known = (row.platformFee ?? 0) + (row.packagingFee ?? 0);
-  return `${formatINR(known)} (incomplete)`;
+  return `${formatINR(total)} (incomplete)`;
 }
 
 export function PriceComparison({
   itemName = "Popular dish",
   rows = [],
   dishes = [],
+  restaurantName,
+  restaurantId,
 }: PriceComparisonProps) {
   // Setup dishes: if multiple dishes are passed, allow switching.
   const allDishes: DishPriceComparison[] = useMemo(() => {
@@ -124,9 +151,9 @@ export function PriceComparison({
   // If no price data is available for this venue (e.g. live Google Places without menu sync)
   if (!currentDish || currentDish.rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-dashed border-line bg-white/40 p-6 text-center sm:p-8">
-        <h3 className="font-display text-base font-semibold text-ink">Price Comparison</h3>
-        <p className="mt-1.5 max-w-lg mx-auto text-sm text-ink-soft">
+      <div className="rounded-3xl border border-dashed border-white/15 bg-[#16120E]/70 p-6 text-center sm:p-8 backdrop-blur-md">
+        <h3 className="font-display text-base font-semibold text-white">Price Comparison</h3>
+        <p className="mt-1.5 max-w-lg mx-auto text-sm text-stone-400">
           Authorized menu and live delivery platform prices for this venue are not yet connected. Khao Hatke does not scrape live checkout carts or fabricate delivery estimates.
         </p>
       </div>
@@ -151,9 +178,9 @@ export function PriceComparison({
       : 0;
 
   return (
-    <div className="rounded-2xl border border-line bg-white/60 p-5 sm:p-6">
+    <div className="rounded-3xl border border-white/10 bg-[#16120E]/85 p-5 sm:p-7 shadow-card backdrop-blur-xl">
       {/* Top Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-display text-xl font-bold text-ink">
@@ -179,10 +206,10 @@ export function PriceComparison({
                 key={dish.itemName}
                 type="button"
                 onClick={() => setSelectedDishIndex(idx)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition-all duration-200 ${
                   idx === selectedDishIndex
-                    ? "bg-ink text-paper"
-                    : "border border-line bg-white text-ink-soft hover:border-ink hover:text-ink"
+                    ? "bg-chili text-white shadow-glow-orange font-bold"
+                    : "border border-white/10 bg-white/5 text-ink-soft hover:border-white/20 hover:text-ink hover:bg-white/10"
                 }`}
               >
                 {dish.itemName}
@@ -194,14 +221,14 @@ export function PriceComparison({
 
       {/* Dine-in vs Delivery Filters */}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-1 rounded-xl border border-line bg-paper-dim/60 p-1">
+        <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-[#16120E]/80 p-1 backdrop-blur-md">
           <button
             type="button"
             onClick={() => setOrderTypeFilter("all")}
             className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               orderTypeFilter === "all"
-                ? "bg-white text-ink shadow-sm"
-                : "text-ink-soft hover:text-ink"
+                ? "bg-white/15 text-white font-bold shadow-sm"
+                : "text-ink-soft hover:text-ink hover:bg-white/5"
             }`}
           >
             All Channels ({currentDish.rows.length})
@@ -211,19 +238,19 @@ export function PriceComparison({
             onClick={() => setOrderTypeFilter("dine-in")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               orderTypeFilter === "dine-in"
-                ? "bg-white text-ink shadow-sm"
-                : "text-ink-soft hover:text-ink"
+                ? "bg-white/15 text-white font-bold shadow-sm"
+                : "text-ink-soft hover:text-ink hover:bg-white/5"
             }`}
           >
-            <Utensils className="h-3 w-3 text-curry-600" /> Dine-In &amp; Takeaway
+            <Utensils className="h-3 w-3 text-curry" /> Dine-In &amp; Takeaway
           </button>
           <button
             type="button"
             onClick={() => setOrderTypeFilter("delivery")}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
               orderTypeFilter === "delivery"
-                ? "bg-white text-ink shadow-sm"
-                : "text-ink-soft hover:text-ink"
+                ? "bg-white/15 text-white font-bold shadow-sm"
+                : "text-ink-soft hover:text-ink hover:bg-white/5"
             }`}
           >
             <Bike className="h-3 w-3 text-chili" /> Delivery Apps
@@ -237,39 +264,48 @@ export function PriceComparison({
 
       {/* Best Deal Callout stub (only if valid comparison exists) */}
       {best && best.finalPrice !== null && (
-        <div className="ticket-stub mt-4 flex flex-wrap items-center justify-between gap-3 bg-curry-50 px-4 py-3.5 border border-curry-200">
+        <div className="glass-card mt-4 flex flex-col gap-3 rounded-2xl border border-curry/40 bg-curry/15 p-4 shadow-glow-orange backdrop-blur-md sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wide text-curry-700">
+              <span className="text-xs font-bold uppercase tracking-wider text-curry">
                 Cheapest Option
               </span>
-              <span className="text-xs font-medium text-curry-600">
+              <span className="text-xs font-medium text-ink-soft">
                 · {best.platform} ({best.orderType})
               </span>
             </div>
             <p className="price-mono text-2xl font-bold text-ink">
               {formatINR(best.finalPrice)}
             </p>
+            <p className="mt-0.5 text-[11px] text-ink-soft">
+              1:1 Portion Check: Both quotes benchmark the identical <strong className="text-ink">{currentDish.servingSize}</strong>.
+            </p>
           </div>
 
           {savings > 0 && secondBest && secondBest.finalPrice !== null && (
-            <div className="text-right">
-              <p className="text-sm font-bold text-curry-700">
+            <div className="text-left sm:text-right border-t border-white/10 pt-2 sm:border-0 sm:pt-0">
+              <p className="text-sm font-bold text-curry">
                 Save {formatINR(savings)}
               </p>
-              <p className="text-xs text-curry-600">
-                vs. {secondBest.platform} ({secondBest.orderType} · {formatINR(secondBest.finalPrice)})
+              <p className="text-xs text-ink-soft">
+                vs. {secondBest.platform} ({secondBest.orderType} · {formatINR(secondBest.finalPrice)}
+                {secondBest.verificationStatus === "demo_simulated" ? " · simulated model" : ""})
               </p>
+              {best.orderType === "dine-in" && secondBest.orderType === "delivery" && (
+                <p className="mt-0.5 text-[10px] text-curry font-medium">
+                  Includes savings on ₹{secondBest.deliveryFee ?? 0} delivery &amp; packaging fees
+                </p>
+              )}
             </div>
           )}
         </div>
       )}
 
       {/* Desktop Table View */}
-      <div className="mt-5 hidden overflow-x-auto rounded-xl border border-line md:block">
+      <div className="mt-5 hidden overflow-x-auto rounded-2xl border border-white/10 bg-[#16120E]/90 shadow-card backdrop-blur-md md:block">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="bg-paper-dim/80 text-xs uppercase tracking-wide text-ink-soft">
+            <tr className="bg-white/5 border-b border-white/10 text-xs uppercase tracking-wider text-ink-soft">
               <th className="px-4 py-3 font-semibold">Platform &amp; Channel</th>
               <th className="px-3 py-3 text-right font-semibold">Item Subtotal</th>
               <th className="px-3 py-3 text-right font-semibold">Delivery Fee</th>
@@ -280,14 +316,14 @@ export function PriceComparison({
               <th className="px-4 py-3 font-semibold">Verification</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-line">
+          <tbody className="divide-y divide-white/10">
             {filteredRows.map((row) => {
               const isBest = best && row.platform === best.platform && row.orderType === best.orderType;
 
               return (
                 <tr
                   key={`${row.platform}-${row.orderType}`}
-                  className={isBest ? "bg-curry-50/50" : "hover:bg-paper-dim/30"}
+                  className={isBest ? "bg-curry/10" : "hover:bg-white/5 transition-colors"}
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
@@ -329,7 +365,7 @@ export function PriceComparison({
                   </td>
 
                   {/* Discounts */}
-                  <td className="price-mono px-3 py-3 text-right text-curry-600 font-medium">
+                  <td className="price-mono px-3 py-3 text-right text-curry-400 font-medium">
                     {row.discount !== null && row.discount !== undefined && row.discount > 0 ? (
                       <span>
                         -{formatINR(row.discount)}
@@ -349,7 +385,7 @@ export function PriceComparison({
                   {/* Final Price */}
                   <td className="price-mono px-4 py-3 text-right font-bold text-ink">
                     {row.isAvailable && row.finalPrice !== null ? (
-                      <span className={isBest ? "text-curry-700 text-base" : ""}>
+                      <span className={isBest ? "text-orange-400 font-extrabold text-base" : ""}>
                         {formatINR(row.finalPrice)}
                       </span>
                     ) : (
@@ -383,8 +419,8 @@ export function PriceComparison({
           return (
             <div
               key={`${row.platform}-${row.orderType}`}
-              className={`rounded-xl border p-4 ${
-                isBest ? "border-curry-400 bg-curry-50/60" : "border-line bg-white"
+              className={`rounded-2xl border p-4 backdrop-blur-md ${
+                isBest ? "border-curry/50 bg-[#1A1813]/90 shadow-glow-orange" : "border-white/10 bg-[#16120E]/80"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -393,7 +429,7 @@ export function PriceComparison({
                     <OrderTypeIcon type={row.orderType} />
                     <h4 className="font-semibold text-ink text-sm">{row.platform}</h4>
                     {isBest && (
-                      <span className="rounded-full bg-curry-500 px-1.5 py-0.2 text-[9px] font-bold text-paper">
+                      <span className="rounded-full bg-curry/20 border border-curry/40 px-2 py-0.2 text-[9px] font-bold text-curry">
                         BEST
                       </span>
                     )}
@@ -447,7 +483,7 @@ export function PriceComparison({
                   </span>
                 </div>
                 {row.discount && row.discount > 0 ? (
-                  <div className="col-span-2 text-curry-700 font-medium">
+                  <div className="col-span-2 text-orange-400 font-medium">
                     Discount applied: -{formatINR(row.discount)}{" "}
                     {row.discountCode && `(${row.discountCode})`}
                   </div>
@@ -474,6 +510,24 @@ export function PriceComparison({
           Khao Hatke does not scrape live checkout carts without partner authorization. Delivery platform estimates are calculated from standard regional fee models.
         </p>
       </div>
+
+      {/* Compare with another restaurant CTA */}
+      {restaurantId && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#14100D]/90 p-4 shadow-sm backdrop-blur-md">
+          <div className="flex items-center gap-2">
+            <Scale className="h-4 w-4 text-orange-400 shrink-0" />
+            <span className="text-xs font-semibold text-ink">
+              Compare {restaurantName ? restaurantName : "this venue"} side-by-side with another restaurant
+            </span>
+          </div>
+          <Link
+            href={`/compare?add=${encodeURIComponent(restaurantId)}`}
+            className="orange-glow-btn inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow-orange transition-all hover:scale-105 active:scale-95"
+          >
+            <span>Compare Another Restaurant →</span>
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type { Cuisine, Feature, RestaurantCategory, RestaurantFilters } from "@/types";
+import type { Cuisine, Feature, PerfectFor, RestaurantCategory, RestaurantFilters } from "@/types";
 import { emptyFilters } from "@/types";
 import { PRICE_BUCKETS, RATING_OPTIONS, DISTANCE_OPTIONS } from "@/services/restaurant-search";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ const CUISINES: Cuisine[] = [
   "Desserts",
   "Healthy",
 ];
+const PERFECT_FOR_TAGS: PerfectFor[] = ["Study", "Work", "Date", "Friends", "Celebrations", "Late Night"];
 const FEATURES: Feature[] = ["Wifi", "Study Friendly", "Outdoor Seating", "Delivery", "Dine-in", "Cozy"];
 
 interface FilterPanelProps {
@@ -27,8 +28,8 @@ interface FilterPanelProps {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border-b border-line py-5 first:pt-0 last:border-none">
-      <h3 className="mb-3 text-sm font-semibold text-ink">{title}</h3>
+    <div className="border-b border-white/10 py-5 first:pt-0 last:border-none">
+      <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-soft">{title}</h3>
       {children}
     </div>
   );
@@ -48,10 +49,10 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200",
         active
-          ? "border-ink bg-ink text-paper"
-          : "border-line bg-transparent text-ink-soft hover:border-ink hover:text-ink"
+          ? "border-chili bg-chili/25 text-white shadow-glow-orange font-semibold"
+          : "border-white/10 bg-white/5 text-ink-soft hover:border-white/20 hover:text-ink hover:bg-white/10"
       )}
     >
       {children}
@@ -61,7 +62,7 @@ function Chip({
 
 export function FilterPanel({ filters, onChange }: FilterPanelProps) {
   function toggleArrayValue<T>(key: keyof RestaurantFilters, value: T) {
-    const current = filters[key] as unknown as T[];
+    const current = (filters[key] as unknown as T[]) ?? [];
     const next = current.includes(value)
       ? current.filter((v) => v !== value)
       : [...current, value];
@@ -96,6 +97,20 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
           {CUISINES.map((c) => (
             <Chip key={c} active={filters.cuisines.includes(c)} onClick={() => toggleArrayValue("cuisines", c)}>
               {c}
+            </Chip>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Perfect For">
+        <div className="flex flex-wrap gap-2">
+          {PERFECT_FOR_TAGS.map((t) => (
+            <Chip
+              key={t}
+              active={Boolean(filters.tags?.includes(t))}
+              onClick={() => toggleArrayValue("tags", t)}
+            >
+              {t}
             </Chip>
           ))}
         </div>

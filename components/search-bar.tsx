@@ -89,11 +89,11 @@ export function SearchBar({
     <div ref={wrapRef} className="relative w-full">
       <form
         onSubmit={handleSubmit}
-        className="ticket-stub flex w-full flex-col gap-2 border border-line bg-white p-2 shadow-card sm:flex-row sm:items-center"
+        className="flex w-full flex-col gap-2 rounded-2xl sm:rounded-full border border-white/10 bg-[#15120F]/85 p-2 shadow-2xl backdrop-blur-xl sm:flex-row sm:items-center transition-all focus-within:border-orange-500/40 focus-within:shadow-[0_0_25px_rgba(249,115,22,0.2)]"
         noValidate
       >
-        <div className="relative flex flex-1 items-center gap-2 px-3 py-2.5">
-          <Search className="h-5 w-5 shrink-0 text-ink-soft" />
+        <div className="relative flex flex-1 items-center gap-3 px-3.5 py-1.5">
+          <Search className="h-5 w-5 shrink-0 text-orange-500" />
 
           <input
             value={query}
@@ -114,7 +114,7 @@ export function SearchBar({
             aria-invalid={Boolean(error)}
             aria-describedby={error ? "search-error" : undefined}
             placeholder={placeholder ?? "Search restaurants, dishes, cuisines..."}
-            className="w-full bg-transparent text-sm text-ink placeholder:text-ink-soft focus:outline-none sm:text-base"
+            className="w-full bg-transparent text-sm text-white placeholder:text-stone-400 focus:outline-none sm:text-base font-medium"
           />
 
           {query && (
@@ -124,25 +124,26 @@ export function SearchBar({
                 setQuery("");
                 setSuggestionsOpen(false);
               }}
-              className="text-sm font-bold text-ink-soft hover:text-ink"
+              className="text-xs font-bold text-stone-400 hover:text-white"
               aria-label="Clear search"
             >
               ✕
             </button>
           )}
         </div>
-        <div className="hidden h-8 w-px bg-line sm:block" />
+        <div className="hidden h-7 w-px bg-white/10 sm:block" />
         <LocationSelector value={currentCity} onChange={handleCityChange} />
         <button
           type="submit"
-          className="w-full shrink-0 rounded-[10px] bg-chili px-6 py-3 text-sm font-bold text-paper transition-colors hover:bg-chili-600 sm:w-auto"
+          className="orange-glow-btn flex items-center justify-center gap-2 rounded-xl sm:rounded-full px-6 py-3 text-sm font-bold text-white transition-all hover:scale-[1.02] active:scale-[0.98]"
         >
-          Search
+          <Search className="h-4 w-4 stroke-[2.5]" />
+          <span>Search</span>
         </button>
       </form>
 
       {error && (
-        <p id="search-error" role="alert" className="mt-2 text-sm font-medium text-chili">
+        <p id="search-error" role="alert" className="mt-2 px-2 text-sm font-medium text-orange-400">
           {error}
         </p>
       )}
@@ -151,7 +152,7 @@ export function SearchBar({
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-xl border border-line bg-white shadow-card"
+          className="absolute left-0 right-0 z-30 mt-2 overflow-hidden rounded-2xl border border-white/10 bg-[#16120E]/95 p-1 shadow-2xl backdrop-blur-xl"
         >
           {suggestions.map((suggestion) => (
             <li key={suggestion} role="option" aria-selected={suggestion === query}>
@@ -161,13 +162,16 @@ export function SearchBar({
                   setQuery(suggestion);
                   setSuggestionsOpen(false);
                   if (!isControlled) {
-                    window.location.assign(`/restaurants?q=${encodeURIComponent(suggestion)}`);
+                    const params = new URLSearchParams();
+                    params.set("q", suggestion);
+                    if (currentCity) params.set("city", currentCity);
+                    window.location.assign(`/restaurants?${params.toString()}`);
                   }
                 }}
-                className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-ink hover:bg-paper-dim"
+                className="flex w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm text-stone-200 transition-colors hover:bg-white/[0.08] hover:text-white"
               >
-                <Search className="h-3.5 w-3.5 text-ink-soft" />
-                {suggestion}
+                <Search className="h-3.5 w-3.5 text-orange-400" />
+                <span>{suggestion}</span>
               </button>
             </li>
           ))}

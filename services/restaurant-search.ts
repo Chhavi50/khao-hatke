@@ -1,4 +1,4 @@
-import type { Cuisine, Restaurant, RestaurantCategory, RestaurantFilters, SortKey } from "@/types";
+import type { Cuisine, Feature, PerfectFor, Restaurant, RestaurantCategory, RestaurantFilters, SortKey } from "@/types";
 import { emptyFilters } from "@/types";
 import { getMenuItems } from "@/lib/data";
 
@@ -77,6 +77,7 @@ export function getActiveFilterChips(filters: RestaurantFilters): ActiveFilterCh
   if (filters.offersOnly) chips.push({ id: "offersOnly", label: "Deals Available" });
   if (filters.vegOnly) chips.push({ id: "vegOnly", label: "Vegetarian" });
   filters.features.forEach((f) => chips.push({ id: `feature:${f}`, label: f }));
+  filters.tags?.forEach((t) => chips.push({ id: `tag:${t}`, label: t }));
 
   return chips;
 }
@@ -94,6 +95,8 @@ export function removeFilterChip(filters: RestaurantFilters, chipId: string): Re
       return { ...filters, priceBuckets: filters.priceBuckets.filter((b) => b !== value) };
     case "feature":
       return { ...filters, features: filters.features.filter((f) => f !== value) };
+    case "tag":
+      return { ...filters, tags: (filters.tags ?? []).filter((t) => t !== value) };
     case "rating":
       return { ...filters, minRating: null };
     case "distance":
@@ -111,25 +114,199 @@ export function removeFilterChip(filters: RestaurantFilters, chipId: string): Re
 
 const CATEGORY_QUERY_MAP: Record<string, { categories?: RestaurantCategory[]; cuisines?: Cuisine[] }> = {
   cafe: { categories: ["Cafe"] },
+  cafes: { categories: ["Cafe"] },
   pizza: { cuisines: ["Pizza"] },
   burgers: { cuisines: ["Burgers"] },
+  burger: { cuisines: ["Burgers"] },
   chinese: { cuisines: ["Chinese"] },
   indian: { cuisines: ["Indian"] },
   desserts: { cuisines: ["Desserts"] },
+  dessert: { categories: ["Dessert"], cuisines: ["Desserts"] },
   healthy: { cuisines: ["Healthy"] },
   breakfast: { cuisines: ["Breakfast"] },
+  italian: { cuisines: ["Italian"] },
+  continental: { cuisines: ["Continental"] },
+  "fast-food": { categories: ["Fast Food"] },
+  fastfood: { categories: ["Fast Food"] },
+  bakery: { categories: ["Bakery"] },
+  restaurant: { categories: ["Restaurant"] },
 };
 
-/** Applies homepage links like `/restaurants?category=pizza`. */
+export const TAG_QUERY_MAP: Record<string, PerfectFor> = {
+  study: "Study",
+  work: "Work",
+  date: "Date",
+  dates: "Date",
+  friends: "Friends",
+  friend: "Friends",
+  celebration: "Celebrations",
+  celebrations: "Celebrations",
+  party: "Celebrations",
+  late: "Late Night",
+  "late-night": "Late Night",
+  latenight: "Late Night",
+};
+
+/** Parses all query parameters into complete discovery state */
+export function parseDiscoveryStateFromUrl(params: URLSearchParams): {
+  query: string;
+  city: string;
+  sortKey: SortKey;
+  filters: RestaurantFilters;
+} {
+  const query = params.get("q") ?? "";
+  const city = params.get("city") ?? "Chandigarh";
+
+  const rawSort = params.get("sort") as SortKey | null;
+  const validSortKeys: SortKey[] = ["recommended", "best-deal", "lowest-price", "highest-rated", "nearest", "most-popular"];
+  const sortKey: SortKey = rawSort && validSortKeys.includes(rawSort) ? rawSort : "recommended";
+
+  const filters: RestaurantFilters = { ...emptyFilters };
+
+  // Parse categories & cuisines from category parameter
+  const categoryParam = params.get("category");
+  if (categoryParam) {
+    categoryParam.split(",").forEach((cat) => {
+      const clean = cat.trim().toLowerCase();
+      const mapped = CATEGORY_QUERY_MAP[clean];
+      if (mapped) {
+        if (mapped.categories) filters.categories.push(...mapped.categories);
+        if (mapped.cuisines) filters.cuisines.push(...mapped.cuisines);
+      }
+    });
+  }
+
+  // Parse direct cuisines parameter
+  const cuisineParam = params.get("cuisine");
+  if (cuisineParam) {
+    cuisineParam.split(",").forEach((c) => {
+      const trimmed = c.trim();
+      if (trimmed && !filters.cuisines.includes(trimmed as Cuisine)) {
+        filters.cuisines.push(trimmed as Cuisine);
+      }
+    });
+  }
+
+  // Parse tags parameter (e.g. from homepage Perfect For cards)
+  const tagParam = params.get("tag");
+  if (tagParam) {
+    tagParam.split(",").forEach((t) => {
+      const clean = t.trim().toLowerCase();
+      const mappedTag = TAG_QUERY_MAP[clean];
+      if (mappedTag && !filters.tags?.includes(mappedTag)) {
+        filters.tags = [...(filters.tags ?? []), mappedTag];
+      }
+    });
+  }
+
+  // Parse price buckets
+  const priceParam = params.get("price");
+  if (priceParam) {
+    priceParam.split(",").forEach((p) => {
+      const trimmed = p.trim();
+      if (trimmed && !filters.priceBuckets.includes(trimmed)) {
+        filters.priceBuckets.push(trimmed);
+      }
+    });
+  }
+
+  // Parse numeric rating
+  const ratingParam = params.get("rating");
+  if (ratingParam) {
+    const parsed = parseFloat(ratingParam);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      filters.minRating = parsed;
+    }
+  }
+
+  // Parse distance
+  const distanceParam = params.get("distance");
+  if (distanceParam) {
+    const parsed = parseInt(distanceParam, 10);
+    if (!Number.isNaN(parsed) && parsed > 0) {
+      filters.maxDistanceKm = parsed;
+    }
+  }
+
+  // Parse boolean toggles
+  const vegParam = params.get("veg");
+  if (vegParam === "true" || vegParam === "1") filters.vegOnly = true;
+
+  const openParam = params.get("open");
+  if (openParam === "true" || openParam === "1") filters.openNow = true;
+
+  const dealsParam = params.get("deals");
+  if (dealsParam === "true" || dealsParam === "1") filters.offersOnly = true;
+
+  // Parse features
+  const featureParam = params.get("feature");
+  if (featureParam) {
+    featureParam.split(",").forEach((f) => {
+      const trimmed = f.trim() as Feature;
+      if (trimmed && !filters.features.includes(trimmed)) {
+        filters.features.push(trimmed);
+      }
+    });
+  }
+
+  // Deduplicate arrays
+  filters.categories = Array.from(new Set(filters.categories));
+  filters.cuisines = Array.from(new Set(filters.cuisines));
+  filters.priceBuckets = Array.from(new Set(filters.priceBuckets));
+  filters.features = Array.from(new Set(filters.features));
+  if (filters.tags) filters.tags = Array.from(new Set(filters.tags));
+
+  return { query, city, sortKey, filters };
+}
+
+/** Serializes all active filters, query, city, and sortKey into clean URL search parameters */
+export function serializeDiscoveryStateToUrl(
+  filters: RestaurantFilters,
+  query: string,
+  city: string,
+  sortKey: SortKey
+): string {
+  const params = new URLSearchParams();
+
+  if (query.trim()) params.set("q", query.trim());
+  if (city && city !== "Chandigarh") params.set("city", city);
+  if (sortKey && sortKey !== "recommended") params.set("sort", sortKey);
+
+  if (filters.categories.length > 0) {
+    params.set("category", filters.categories.map((c) => c.toLowerCase()).join(","));
+  }
+  if (filters.cuisines.length > 0) {
+    params.set("cuisine", filters.cuisines.join(","));
+  }
+  if (filters.tags && filters.tags.length > 0) {
+    params.set("tag", filters.tags.map((t) => t.toLowerCase().replace(/\s+/g, "-")).join(","));
+  }
+  if (filters.priceBuckets.length > 0) {
+    params.set("price", filters.priceBuckets.join(","));
+  }
+  if (filters.minRating !== null) {
+    params.set("rating", filters.minRating.toString());
+  }
+  if (filters.maxDistanceKm !== null) {
+    params.set("distance", filters.maxDistanceKm.toString());
+  }
+  if (filters.vegOnly) params.set("veg", "true");
+  if (filters.openNow) params.set("open", "true");
+  if (filters.offersOnly) params.set("deals", "true");
+  if (filters.features.length > 0) {
+    params.set("feature", filters.features.join(","));
+  }
+
+  const str = params.toString();
+  return str ? `?${str}` : "";
+}
+
+/** Legacy wrapper for backward compatibility */
 export function filtersFromCategoryParam(category: string | null): RestaurantFilters {
   if (!category) return emptyFilters;
-  const mapped = CATEGORY_QUERY_MAP[category.trim().toLowerCase()];
-  if (!mapped) return emptyFilters;
-  return {
-    ...emptyFilters,
-    categories: mapped.categories ?? [],
-    cuisines: mapped.cuisines ?? [],
-  };
+  const dummy = new URLSearchParams();
+  dummy.set("category", category);
+  return parseDiscoveryStateFromUrl(dummy).filters;
 }
 
 export function getSearchSuggestions(list: Restaurant[], query: string, limit = 6): string[] {
@@ -168,16 +345,29 @@ export function searchRestaurants(list: Restaurant[], query: string): Restaurant
   if (!q) return list;
 
   return list.filter((r) => {
+    const dishes = getMenuItems(r.id);
     const haystacks = [
       r.name,
       r.category,
       r.description,
+      r.city,
+      r.address,
       ...r.cuisines,
       ...r.tags,
       ...r.features,
-      ...getMenuItems(r.id).map((m) => m.name),
+      ...dishes.map((m) => m.name),
+      ...dishes.map((m) => m.description ?? ""),
+      ...dishes.map((m) => m.category ?? ""),
     ];
-    return haystacks.some((h) => h.toLowerCase().includes(q));
+    if (haystacks.some((h) => h.toLowerCase().includes(q))) return true;
+
+    // Check multi-word queries
+    const words = q.split(/\s+/).filter((w) => w.length > 2 && !["the", "and", "under", "near", "with", "for"].includes(w));
+    if (words.length > 1) {
+      return words.some((word) => haystacks.some((h) => h.toLowerCase().includes(word)));
+    }
+
+    return false;
   });
 }
 
@@ -218,6 +408,13 @@ export function filterRestaurants(list: Restaurant[], filters: RestaurantFilters
     )
       return false;
 
+    if (
+      filters.tags &&
+      filters.tags.length > 0 &&
+      !filters.tags.some((t) => r.tags.includes(t))
+    )
+      return false;
+
     return true;
   });
 }
@@ -231,17 +428,21 @@ export function sortRestaurants(list: Restaurant[], sortKey: SortKey): Restauran
         const savingsA =
           a.listedPrice !== null && a.bestPrice !== null && a.listedPrice > a.bestPrice
             ? a.listedPrice - a.bestPrice
+            : a.offer
+            ? 50
             : -1;
         const savingsB =
           b.listedPrice !== null && b.bestPrice !== null && b.listedPrice > b.bestPrice
             ? b.listedPrice - b.bestPrice
+            : b.offer
+            ? 50
             : -1;
         return savingsB - savingsA;
       });
     case "lowest-price":
       return sorted.sort((a, b) => {
-        const priceA = a.bestPrice !== null && a.bestPrice > 0 ? a.bestPrice : Infinity;
-        const priceB = b.bestPrice !== null && b.bestPrice > 0 ? b.bestPrice : Infinity;
+        const priceA = a.bestPrice ?? a.priceForTwo ?? Infinity;
+        const priceB = b.bestPrice ?? b.priceForTwo ?? Infinity;
         return priceA - priceB;
       });
     case "highest-rated":

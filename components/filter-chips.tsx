@@ -20,11 +20,11 @@ export function FilterChips({ filters, onChange }: FilterChipsProps) {
           key={chip.id}
           type="button"
           onClick={() => onChange(removeFilterChip(filters, chip.id))}
-          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink"
+          className="inline-flex items-center gap-1.5 rounded-full border border-chili/30 bg-chili/10 px-3 py-1.5 text-xs font-semibold text-white shadow-glow-orange hover:bg-chili/20 transition-all"
           aria-label={`Remove ${chip.label} filter`}
         >
           {chip.label}
-          <span aria-hidden="true" className="text-ink-soft">
+          <span aria-hidden="true" className="text-chili font-bold">
             ✕
           </span>
         </button>

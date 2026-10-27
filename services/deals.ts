@@ -11,12 +11,34 @@ export const DEAL_CATEGORIES: { key: DealCategoryKey; label: string; emoji: stri
 ];
 
 export function dealSavings(deal: Deal): number {
+  if (
+    typeof deal.originalPrice !== "number" ||
+    !Number.isFinite(deal.originalPrice) ||
+    typeof deal.currentPrice !== "number" ||
+    !Number.isFinite(deal.currentPrice)
+  ) {
+    return 0;
+  }
   return Math.max(0, deal.originalPrice - deal.currentPrice);
 }
 
 export function dealDiscountPercent(deal: Deal): number {
-  if (deal.originalPrice <= 0) return 0;
-  return Math.round((dealSavings(deal) / deal.originalPrice) * 100);
+  if (
+    typeof deal.originalPrice !== "number" ||
+    !Number.isFinite(deal.originalPrice) ||
+    deal.originalPrice <= 0
+  ) {
+    return 0;
+  }
+  const savings = dealSavings(deal);
+  return Math.round((savings / deal.originalPrice) * 100);
+}
+
+export function isDealExpired(deal: Deal, now: Date = new Date()): boolean {
+  if (!deal.expiresAt) return false;
+  const expiryTime = new Date(deal.expiresAt).getTime();
+  if (isNaN(expiryTime)) return false;
+  return expiryTime < now.getTime();
 }
 
 /**
@@ -33,8 +55,8 @@ export function dealDiscountPercent(deal: Deal): number {
  */
 export function dealValueScore(deal: Deal, restaurant: Restaurant): number {
   const savings = dealSavings(deal);
-  const ratingWeight = restaurant.rating * 20; // 0–100
-  const popularityWeight = Math.log10(restaurant.reviewCount + 10) * 20; // ~40–75 for our data
+  const ratingWeight = (restaurant.rating ?? 0) * 20; // 0–100
+  const popularityWeight = Math.log10((restaurant.reviewCount ?? 0) + 10) * 20; // ~40–75 for our data
 
   return savings * 0.5 + ratingWeight * 0.3 + popularityWeight * 0.2;
 }
@@ -63,7 +85,7 @@ export function filterDealsByCategory(
       case "biggest-savings":
         return dealSavings(deal) >= 100;
       case "popular":
-        return restaurant.rating >= 4.4 || restaurant.reviewCount >= 700;
+        return (restaurant.rating ?? 0) >= 4.4 || (restaurant.reviewCount ?? 0) >= 700;
       default:
         return true;
     }
@@ -104,12 +126,23 @@ export function sortBySavings(deals: Deal[]): Deal[] {
   return [...deals].sort((a, b) => dealSavings(b) - dealSavings(a));
 }
 
-export function sortByExpiry(deals: Deal[], now: Date = new Date()): Deal[] {
-  return [...deals]
-    .filter((d) => new Date(d.expiresAt).getTime() >= now.getTime())
-    .sort((a, b) => new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime());
+export function sortByExpiry(deals: Deal[]): Deal[] {
+  return [...deals].sort((a, b) => {
+    const timeA = a.expiresAt ? new Date(a.expiresAt).getTime() : Infinity;
+    const timeB = b.expiresAt ? new Date(b.expiresAt).getTime() : Infinity;
+    const safeA = Number.isNaN(timeA) ? Infinity : timeA;
+    const safeB = Number.isNaN(timeB) ? Infinity : timeB;
+    return safeA - safeB;
+  });
 }
 
-export function formatExpiry(expiresAt: string): string {
-  return new Date(expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+export function formatExpiry(expiresAt: string, now: Date = new Date()): string {
+  if (!expiresAt) return "No expiry listed";
+  const date = new Date(expiresAt);
+  if (isNaN(date.getTime())) return "Unknown";
+  const formatted = date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+  if (date.getTime() < now.getTime()) {
+    return `Ended ${formatted}`;
+  }
+  return `Ends ${formatted}`;
 }
