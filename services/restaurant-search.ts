@@ -2,8 +2,11 @@ import type { Cuisine, Restaurant, RestaurantCategory, RestaurantFilters, SortKe
 import { emptyFilters } from "@/types";
 import { getMenuItems } from "@/lib/data";
 
-/** Returns true if the restaurant's price-for-two falls in the given bucket. */
-function matchesPriceBucket(priceForTwo: number, bucket: string): boolean {
+/** Returns true if the restaurant's price-for-two falls in the given bucket. Unknown/null prices never match numeric price filters. */
+function matchesPriceBucket(priceForTwo: number | null | undefined, bucket: string): boolean {
+  if (priceForTwo === null || priceForTwo === undefined || !Number.isFinite(priceForTwo) || priceForTwo <= 0) {
+    return false;
+  }
   switch (bucket) {
     case "under-300":
       return priceForTwo < 300;
@@ -196,7 +199,12 @@ export function filterRestaurants(list: Restaurant[], filters: RestaurantFilters
 
     if (filters.minRating !== null && r.rating < filters.minRating) return false;
 
-    if (filters.maxDistanceKm !== null && r.distanceKm > filters.maxDistanceKm) return false;
+    if (
+      filters.maxDistanceKm !== null &&
+      (r.distanceKm === null || r.distanceKm === undefined || r.distanceKm > filters.maxDistanceKm)
+    ) {
+      return false;
+    }
 
     if (filters.openNow && !r.openNow) return false;
 
@@ -219,15 +227,31 @@ export function sortRestaurants(list: Restaurant[], sortKey: SortKey): Restauran
 
   switch (sortKey) {
     case "best-deal":
-      return sorted.sort(
-        (a, b) => b.listedPrice - b.bestPrice - (a.listedPrice - a.bestPrice)
-      );
+      return sorted.sort((a, b) => {
+        const savingsA =
+          a.listedPrice !== null && a.bestPrice !== null && a.listedPrice > a.bestPrice
+            ? a.listedPrice - a.bestPrice
+            : -1;
+        const savingsB =
+          b.listedPrice !== null && b.bestPrice !== null && b.listedPrice > b.bestPrice
+            ? b.listedPrice - b.bestPrice
+            : -1;
+        return savingsB - savingsA;
+      });
     case "lowest-price":
-      return sorted.sort((a, b) => a.bestPrice - b.bestPrice);
+      return sorted.sort((a, b) => {
+        const priceA = a.bestPrice !== null && a.bestPrice > 0 ? a.bestPrice : Infinity;
+        const priceB = b.bestPrice !== null && b.bestPrice > 0 ? b.bestPrice : Infinity;
+        return priceA - priceB;
+      });
     case "highest-rated":
       return sorted.sort((a, b) => b.rating - a.rating);
     case "nearest":
-      return sorted.sort((a, b) => a.distanceKm - b.distanceKm);
+      return sorted.sort((a, b) => {
+        const distA = a.distanceKm !== null && a.distanceKm !== undefined ? a.distanceKm : Infinity;
+        const distB = b.distanceKm !== null && b.distanceKm !== undefined ? b.distanceKm : Infinity;
+        return distA - distB;
+      });
     case "most-popular":
       return sorted.sort((a, b) => b.reviewCount - a.reviewCount);
     case "recommended":

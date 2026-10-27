@@ -14,6 +14,8 @@ interface SearchBarProps {
   /** Pass to make the input controlled (e.g. from the /restaurants page). */
   value?: string;
   onValueChange?: (value: string) => void;
+  city?: string;
+  onCityChange?: (city: string) => void;
   placeholder?: string;
   showSuggestions?: boolean;
 }
@@ -21,16 +23,25 @@ interface SearchBarProps {
 export function SearchBar({
   value,
   onValueChange,
+  city: controlledCity,
+  onCityChange,
   placeholder,
   showSuggestions = true,
 }: SearchBarProps) {
   const [internalQuery, setInternalQuery] = useState("");
+  const [internalCity, setInternalCity] = useState("Chandigarh");
   const [error, setError] = useState<string | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const isControlled = value !== undefined;
   const query = isControlled ? value : internalQuery;
+  const currentCity = controlledCity ?? internalCity;
+
+  function handleCityChange(nextCity: string) {
+    if (onCityChange) onCityChange(nextCity);
+    if (!controlledCity) setInternalCity(nextCity);
+  }
 
   function setQuery(next: string) {
     if (onValueChange) onValueChange(next);
@@ -65,7 +76,10 @@ export function SearchBar({
     setSuggestionsOpen(false);
 
     if (!isControlled) {
-      window.location.assign(trimmed ? `/restaurants?q=${encodeURIComponent(trimmed)}` : "/restaurants");
+      const params = new URLSearchParams();
+      if (trimmed) params.set("q", trimmed);
+      if (currentCity) params.set("city", currentCity);
+      window.location.assign(`/restaurants?${params.toString()}`);
     }
   }
 
@@ -118,7 +132,7 @@ export function SearchBar({
           )}
         </div>
         <div className="hidden h-8 w-px bg-line sm:block" />
-        <LocationSelector />
+        <LocationSelector value={currentCity} onChange={handleCityChange} />
         <button
           type="submit"
           className="w-full shrink-0 rounded-[10px] bg-chili px-6 py-3 text-sm font-bold text-paper transition-colors hover:bg-chili-600 sm:w-auto"

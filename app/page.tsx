@@ -42,9 +42,17 @@ const HOW_IT_WORKS = [
 ];
 
 export default function HomePage() {
-  const deals = [...restaurants].sort(
-    (a, b) => b.listedPrice - b.bestPrice - (a.listedPrice - a.bestPrice)
-  );
+  const deals = [...restaurants].sort((a, b) => {
+    const savingsA =
+      a.listedPrice !== null && a.bestPrice !== null && a.listedPrice > a.bestPrice
+        ? a.listedPrice - a.bestPrice
+        : 0;
+    const savingsB =
+      b.listedPrice !== null && b.bestPrice !== null && b.listedPrice > b.bestPrice
+        ? b.listedPrice - b.bestPrice
+        : 0;
+    return savingsB - savingsA;
+  });
   const trending = [...restaurants].sort((a, b) => b.reviewCount - a.reviewCount);
 
   return (

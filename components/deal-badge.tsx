@@ -1,8 +1,8 @@
 import { formatINR } from "@/lib/utils";
 
 interface DealBadgeProps {
-  listedPrice: number;
-  bestPrice: number;
+  listedPrice?: number | null;
+  bestPrice?: number | null;
 }
 
 /**
@@ -11,12 +11,28 @@ interface DealBadgeProps {
  * torn coupon edge.
  */
 export function DealBadge({ listedPrice, bestPrice }: DealBadgeProps) {
-  const savings = listedPrice - bestPrice;
-  if (savings <= 0) {
+  if (
+    bestPrice === null ||
+    bestPrice === undefined ||
+    !Number.isFinite(bestPrice) ||
+    bestPrice <= 0
+  ) {
+    return null;
+  }
+
+  const hasListed =
+    listedPrice !== null &&
+    listedPrice !== undefined &&
+    Number.isFinite(listedPrice) &&
+    listedPrice > bestPrice;
+
+  if (!hasListed) {
     return (
       <div className="price-mono text-lg font-semibold text-ink">{formatINR(bestPrice)}</div>
     );
   }
+
+  const savings = listedPrice - bestPrice;
 
   return (
     <div className="flex items-end gap-2">

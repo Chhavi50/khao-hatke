@@ -1,6 +1,20 @@
-import { restaurants, menuItems, reviews, priceRowsByRestaurant } from "@/data/restaurants";
+import {
+  restaurants,
+  menuItems,
+  reviews,
+  priceRowsByRestaurant,
+  dishPriceComparisonsByRestaurant,
+} from "@/data/restaurants";
 import { deals } from "@/data/deals";
-import type { Deal, DealCategoryKey, MenuItem, PriceRow, Restaurant, Review } from "@/types";
+import type {
+  Deal,
+  DealCategoryKey,
+  MenuItem,
+  PriceRow,
+  Restaurant,
+  Review,
+  DishPriceComparison,
+} from "@/types";
 import {
   filterDealsByCategory,
   searchDeals,
@@ -43,6 +57,10 @@ export function getPriceRows(restaurantId: string): PriceRow[] {
   return priceRowsByRestaurant[restaurantId] ?? [];
 }
 
+export function getDishPriceComparisons(restaurantId: string): DishPriceComparison[] {
+  return dishPriceComparisonsByRestaurant[restaurantId] ?? [];
+}
+
 export function getSimilarRestaurants(restaurantId: string, limit = 4): Restaurant[] {
   const current = getRestaurantById(restaurantId);
   if (!current) return [];
@@ -52,8 +70,13 @@ export function getSimilarRestaurants(restaurantId: string, limit = 4): Restaura
     .map((r) => {
       let score = 0;
       if (r.category === current.category) score += 2;
-      if (r.cuisines.some((c) => current.cuisines.includes(c))) score += 2;
-      if (Math.abs(r.priceForTwo - current.priceForTwo) < 300) score += 1;
+      if (
+        r.priceForTwo !== null &&
+        current.priceForTwo !== null &&
+        Math.abs(r.priceForTwo - current.priceForTwo) < 300
+      ) {
+        score += 1;
+      }
       return { restaurant: r, score };
     })
     .filter((x) => x.score > 0)

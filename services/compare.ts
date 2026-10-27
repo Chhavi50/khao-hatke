@@ -38,20 +38,40 @@ export function getBestMatch(restaurants: Restaurant[]): BestMatchResult | null 
   }
 
   const ratings = restaurants.map((r) => r.rating);
-  const prices = restaurants.map((r) => r.priceForTwo);
-  const distances = restaurants.map((r) => r.distanceKm);
-  const savingsValues = restaurants.map((r) => r.listedPrice - r.bestPrice);
+  const validPrices = restaurants
+    .map((r) => r.priceForTwo)
+    .filter((p): p is number => p !== null && Number.isFinite(p) && p > 0);
+  const validDistances = restaurants
+    .map((r) => r.distanceKm)
+    .filter((d): d is number => d !== null && d !== undefined && Number.isFinite(d));
+  const savingsValues = restaurants.map((r) =>
+    r.listedPrice !== null && r.bestPrice !== null && r.listedPrice > r.bestPrice
+      ? r.listedPrice - r.bestPrice
+      : 0
+  );
 
   const ratingRange = [Math.min(...ratings), Math.max(...ratings)] as const;
-  const priceRange = [Math.min(...prices), Math.max(...prices)] as const;
-  const distanceRange = [Math.min(...distances), Math.max(...distances)] as const;
+  const priceRange =
+    validPrices.length > 0 ? ([Math.min(...validPrices), Math.max(...validPrices)] as const) : ([500, 500] as const);
+  const distanceRange =
+    validDistances.length > 0 ? ([Math.min(...validDistances), Math.max(...validDistances)] as const) : ([2, 2] as const);
   const savingsRange = [Math.min(...savingsValues), Math.max(...savingsValues)] as const;
 
   const scored = restaurants.map((r) => {
     const normalizedRating = normalizeHigherIsBetter(r.rating, ...ratingRange);
-    const normalizedPrice = normalizeLowerIsBetter(r.priceForTwo, ...priceRange);
-    const normalizedDistance = normalizeLowerIsBetter(r.distanceKm, ...distanceRange);
-    const normalizedSavings = normalizeHigherIsBetter(r.listedPrice - r.bestPrice, ...savingsRange);
+    const normalizedPrice =
+      r.priceForTwo !== null && Number.isFinite(r.priceForTwo)
+        ? normalizeLowerIsBetter(r.priceForTwo, ...priceRange)
+        : 0.5; // Neutral score when price is unlisted
+    const normalizedDistance =
+      r.distanceKm !== null && r.distanceKm !== undefined && Number.isFinite(r.distanceKm)
+        ? normalizeLowerIsBetter(r.distanceKm, ...distanceRange)
+        : 0.5; // Neutral score when distance is unlisted
+    const savings =
+      r.listedPrice !== null && r.bestPrice !== null && r.listedPrice > r.bestPrice
+        ? r.listedPrice - r.bestPrice
+        : 0;
+    const normalizedSavings = normalizeHigherIsBetter(savings, ...savingsRange);
 
     const score =
       normalizedRating * 0.4 + normalizedPrice * 0.3 + normalizedDistance * 0.15 + normalizedSavings * 0.15;

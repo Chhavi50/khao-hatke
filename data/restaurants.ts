@@ -1,4 +1,4 @@
-import type { Restaurant, PriceRow, MenuItem, Review } from "@/types";
+import type { Restaurant, PriceRow, MenuItem, Review, DishPriceComparison } from "@/types";
 
 /**
  * DEMO DATA ONLY.
@@ -8,7 +8,7 @@ import type { Restaurant, PriceRow, MenuItem, Review } from "@/types";
  * with live data once legitimate partner integrations exist (see PHASE 6
  * of the product spec).
  */
-export const restaurants: Restaurant[] = [
+const rawRestaurants: Restaurant[] = [
   {
     id: "r1",
     slug: "brew-and-bloom-chandigarh",
@@ -271,6 +271,22 @@ export const restaurants: Restaurant[] = [
   },
 ];
 
+const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
+  Chandigarh: { lat: 30.7333, lng: 76.7794 },
+  Mohali: { lat: 30.7046, lng: 76.7179 },
+  Panchkula: { lat: 30.6942, lng: 76.8606 },
+  Delhi: { lat: 28.6139, lng: 77.209 },
+};
+
+export const restaurants: Restaurant[] = rawRestaurants.map((r) => ({
+  ...r,
+  listingSource: "curated_demo" as const,
+  pricingSource: "demo_simulated" as const,
+  reviewsSource: "demo" as const,
+  lastUpdated: "2026-06-01",
+  coordinates: CITY_COORDS[r.city] ?? { lat: 30.7333, lng: 76.7794 },
+}));
+
 /**
  * DEMO menu items, grouped by restaurant. A handful of items per place is
  * enough to exercise the menu + popular-dishes UI; expand freely later.
@@ -349,21 +365,268 @@ export const reviews: Review[] = [
   { id: "rv901", restaurantId: "r9", author: "Nisha V.", rating: 4, text: "Hakka noodles have the right amount of wok heat.", date: "2026-06-03" },
 ];
 
+function makeItemPriceRows(
+  basePrice: number,
+  servingSize = "Standard Serving (Serves 1–2)",
+  verifiedMenuDate = "2026-06-15"
+): PriceRow[] {
+  const taxesRate = 0.05; // 5% GST on food service
+
+  // 1. Direct Dine-In
+  const dineInTaxes = Math.round(basePrice * taxesRate);
+  const dineInFinal = basePrice + dineInTaxes;
+
+  // 2. Direct Takeaway
+  const takeawayPackaging = 10;
+  const takeawayTaxes = Math.round((basePrice + takeawayPackaging) * taxesRate);
+  const takeawayFinal = basePrice + takeawayPackaging + takeawayTaxes;
+
+  // 3. Platform A Delivery (standard online markup ~8%)
+  const pAItem = Math.round(basePrice * 1.08);
+  const pADelivery = 35;
+  const pAPlatform = 10;
+  const pAPackaging = 15;
+  const pADiscount = Math.round(basePrice * 0.1);
+  const pATaxable = pAItem + pAPackaging + pADelivery + pAPlatform - pADiscount;
+  const pATaxes = Math.round(pATaxable * taxesRate);
+  const pAFinal = pATaxable + pATaxes;
+
+  // 4. Platform B Delivery (standard markup ~5%)
+  const pBItem = Math.round(basePrice * 1.05);
+  const pBDelivery = 42;
+  const pBPlatform = 12;
+  const pBPackaging = 15;
+  const pBDiscount = Math.round(basePrice * 0.05);
+  const pBTaxable = pBItem + pBPackaging + pBDelivery + pBPlatform - pBDiscount;
+  const pBTaxes = Math.round(pBTaxable * taxesRate);
+  const pBFinal = pBTaxable + pBTaxes;
+
+  return [
+    {
+      platform: "Direct Dine-In",
+      orderType: "dine-in",
+      servingSize,
+      itemPrice: basePrice,
+      deliveryFee: null,
+      platformFee: null,
+      packagingFee: null,
+      taxes: dineInTaxes,
+      discount: 0,
+      finalPrice: dineInFinal,
+      isAvailable: true,
+      verificationStatus: "verified_menu",
+      lastUpdated: verifiedMenuDate,
+      sourceNote: "Physical in-store printed menu",
+    },
+    {
+      platform: "Direct Takeaway",
+      orderType: "takeaway",
+      servingSize,
+      itemPrice: basePrice,
+      deliveryFee: null,
+      platformFee: null,
+      packagingFee: takeawayPackaging,
+      taxes: takeawayTaxes,
+      discount: 0,
+      finalPrice: takeawayFinal,
+      isAvailable: true,
+      verificationStatus: "verified_menu",
+      lastUpdated: verifiedMenuDate,
+      sourceNote: "Takeaway order counter at restaurant",
+    },
+    {
+      platform: "Platform A (Delivery)",
+      orderType: "delivery",
+      servingSize,
+      itemPrice: pAItem,
+      deliveryFee: pADelivery,
+      platformFee: pAPlatform,
+      packagingFee: pAPackaging,
+      taxes: pATaxes,
+      discount: pADiscount,
+      discountCode: "FEAST10",
+      finalPrice: pAFinal,
+      isAvailable: true,
+      verificationStatus: "demo_simulated",
+      lastUpdated: "2026-06-20",
+      sourceNote: "Simulated aggregator delivery model (Standard 3km)",
+    },
+    {
+      platform: "Platform B (Delivery)",
+      orderType: "delivery",
+      servingSize,
+      itemPrice: pBItem,
+      deliveryFee: pBDelivery,
+      platformFee: pBPlatform,
+      packagingFee: pBPackaging,
+      taxes: pBTaxes,
+      discount: pBDiscount,
+      discountCode: "QUICK5",
+      finalPrice: pBFinal,
+      isAvailable: true,
+      verificationStatus: "demo_simulated",
+      lastUpdated: "2026-06-20",
+      sourceNote: "Simulated aggregator delivery model (Standard 3km)",
+    },
+  ];
+}
+
+export const dishPriceComparisonsByRestaurant: Record<string, DishPriceComparison[]> = {
+  // Brew & Bloom (r1)
+  r1: [
+    {
+      itemName: "Cappuccino",
+      servingSize: "Regular (250 ml)",
+      description: "Double shot espresso with velvety steamed milk foam.",
+      rows: makeItemPriceRows(180, "Regular (250 ml)"),
+    },
+    {
+      itemName: "Avocado Toast",
+      servingSize: "Full Plate (2 Slices)",
+      description: "Artisanal sourdough, fresh smashed avocado, poached egg.",
+      rows: makeItemPriceRows(320, "Full Plate (2 Slices)"),
+    },
+    {
+      itemName: "Cold Brew",
+      servingSize: "Glass (300 ml)",
+      description: "18-hour single origin slow-steeped cold brew over ice.",
+      rows: makeItemPriceRows(210, "Glass (300 ml)"),
+    },
+  ],
+
+  // Pinch of Spice (r2)
+  r2: [
+    {
+      itemName: "Butter Chicken",
+      servingSize: "Full Portion (Serves 2)",
+      description: "Charcoal grilled chicken simmered in rich makhani gravy.",
+      rows: makeItemPriceRows(420, "Full Portion (Serves 2)"),
+    },
+    {
+      itemName: "Dal Makhani",
+      servingSize: "Full Portion (Serves 2)",
+      description: "Overnight slow-cooked black lentils finished with butter and cream.",
+      rows: makeItemPriceRows(320, "Full Portion (Serves 2)"),
+    },
+  ],
+
+  // Slice Theory (r3)
+  r3: [
+    {
+      itemName: "Margherita Pizza",
+      servingSize: "10-inch Thin Crust (6 Slices)",
+      description: "San Marzano tomato base, fresh bocconcini mozzarella, basil leaves.",
+      rows: makeItemPriceRows(349, "10-inch Thin Crust (6 Slices)"),
+    },
+    {
+      itemName: "Pepperoni Pizza",
+      servingSize: "10-inch Thin Crust (6 Slices)",
+      description: "Imported pepperoni slices, mozzarella, chilli-infused olive oil.",
+      rows: makeItemPriceRows(399, "10-inch Thin Crust (6 Slices)"),
+    },
+  ],
+
+  // The Quiet Cup (r4)
+  r4: [
+    {
+      itemName: "Flat White",
+      servingSize: "Cup (220 ml)",
+      description: "Double ristretto with micro-foam latte art.",
+      rows: makeItemPriceRows(160, "Cup (220 ml)"),
+    },
+    {
+      itemName: "Banana Bread",
+      servingSize: "Warm Slice (120 g)",
+      description: "Freshly baked in-house with toasted walnuts.",
+      rows: makeItemPriceRows(140, "Warm Slice (120 g)"),
+    },
+  ],
+
+  // Ember Rooftop (r5)
+  r5: [
+    {
+      itemName: "Truffle Risotto",
+      servingSize: "Standard Portion (Serves 1)",
+      description: "Arborio rice, porcini mushrooms, parmesan and white truffle oil.",
+      rows: makeItemPriceRows(650, "Standard Portion (Serves 1)"),
+    },
+    {
+      itemName: "Molten Chocolate Cake",
+      servingSize: "Single Cake with Gelato",
+      description: "Belgian dark chocolate center with Madagascar vanilla ice cream.",
+      rows: makeItemPriceRows(320, "Single Cake with Gelato"),
+    },
+  ],
+
+  // Green Bowl Co. (r6)
+  r6: [
+    {
+      itemName: "Quinoa Power Bowl",
+      servingSize: "Meal Bowl (350 g)",
+      description: "Organic quinoa, roasted chickpeas, Hass avocado, lemon tahini.",
+      rows: makeItemPriceRows(320, "Meal Bowl (350 g)"),
+    },
+    {
+      itemName: "Cold-Pressed Green Juice",
+      servingSize: "Bottle (300 ml)",
+      description: "Baby spinach, green apple, cucumber, and ginger.",
+      rows: makeItemPriceRows(180, "Bottle (300 ml)"),
+    },
+  ],
+
+  // The Pizza Cafe (r7)
+  r7: [
+    {
+      itemName: "Farmhouse Pizza",
+      servingSize: "8-inch Personal (4 Slices)",
+      description: "Crisp capsicum, red onion, golden sweet corn, mozzarella.",
+      rows: makeItemPriceRows(299, "8-inch Personal (4 Slices)"),
+    },
+  ],
+
+  // Oven Story (r8)
+  r8: [
+    {
+      itemName: "BBQ Chicken Pizza",
+      servingSize: "Medium 10-inch (6 Slices)",
+      description: "Smoked barbecue chicken, red paprika, mozzarella.",
+      rows: makeItemPriceRows(349, "Medium 10-inch (6 Slices)"),
+    },
+    {
+      itemName: "Cheese Burst Pizza",
+      servingSize: "Medium 10-inch (6 Slices)",
+      description: "Molten liquid cheese core crust with Italian herbs.",
+      rows: makeItemPriceRows(399, "Medium 10-inch (6 Slices)"),
+    },
+  ],
+
+  // Wok Lane (r9)
+  r9: [
+    {
+      itemName: "Hakka Noodles",
+      servingSize: "Wok Bowl (400 g)",
+      description: "Wok-tossed noodles with shredded vegetables and soy.",
+      rows: makeItemPriceRows(249, "Wok Bowl (400 g)"),
+    },
+    {
+      itemName: "Chilli Paneer",
+      servingSize: "Full Portion (8 Pieces)",
+      description: "Crispy paneer cubes in spicy Indo-Chinese gravy.",
+      rows: makeItemPriceRows(280, "Full Portion (8 Pieces)"),
+    },
+  ],
+};
+
 /**
- * DEMO price-comparison rows, keyed by restaurant id. Each represents the
- * restaurant's flagship/best-selling item across three demo "platforms" —
- * structured so PriceComparison never hardcodes a restaurant or platform.
+ * Standard price-comparison rows, keyed by restaurant id.
+ * Maps the first dish's rows for backward compatibility with comparison tables.
  */
 export const priceRowsByRestaurant: Record<string, PriceRow[]> = Object.fromEntries(
   restaurants.map((r) => {
-    const direct = r.bestPrice;
-    const platformA = Math.round(direct * 1.08) + 12;
-    const platformB = Math.round(direct * 1.04) + 10;
-    const rows: PriceRow[] = [
-      { platform: "Platform A", itemPrice: Math.round(direct * 1.02), deliveryFee: 30, platformFee: 12, discount: -Math.round(direct * 0.12), finalPrice: platformA },
-      { platform: "Platform B", itemPrice: Math.round(direct * 0.98), deliveryFee: 25, platformFee: 10, discount: -Math.round(direct * 0.08), finalPrice: platformB },
-      { platform: "Direct", itemPrice: direct, deliveryFee: 0, platformFee: 0, discount: 0, finalPrice: direct },
-    ];
+    const dishComp = dishPriceComparisonsByRestaurant[r.id];
+    const rows =
+      dishComp?.[0]?.rows ??
+      (r.bestPrice !== null ? makeItemPriceRows(r.bestPrice, "Standard Portion (Serves 1–2)") : []);
     return [r.id, rows];
   })
 );

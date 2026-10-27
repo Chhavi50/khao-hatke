@@ -30,6 +30,15 @@ export interface Offer {
   discountLabel: string;
 }
 
+export type ListingSource = "google_places" | "curated_demo" | "osm" | "verified_manual";
+export type PricingSource = "demo_simulated" | "verified_dine_in" | "partner_feed" | "not_connected";
+export type ContentSource = "demo" | "google_reviews" | "user_submitted";
+
+export interface PhotoAttribution {
+  name: string;
+  uri?: string;
+}
+
 export interface Restaurant {
   id: string;
   slug: string;
@@ -45,14 +54,26 @@ export interface Restaurant {
   features: Feature[];
   rating: number;
   reviewCount: number;
-  priceForTwo: number;
-  distanceKm: number;
+  priceForTwo: number | null;
+  distanceKm?: number | null;
   openNow: boolean;
   openingHours: string;
   isVeg: boolean;
-  bestPrice: number;
-  listedPrice: number;
+  bestPrice: number | null;
+  listedPrice: number | null;
   offer?: string;
+  // Provenance & source tracking
+  listingSource?: ListingSource;
+  pricingSource?: PricingSource;
+  reviewsSource?: ContentSource;
+  lastUpdated?: string;
+  // External metadata (where available)
+  coordinates?: { lat: number; lng: number };
+  phoneNumber?: string;
+  websiteUri?: string;
+  googlePlaceId?: string;
+  photoAttributions?: PhotoAttribution[];
+  businessStatus?: string;
 }
 
 export type MenuCategory =
@@ -115,16 +136,48 @@ export const emptyFilters: RestaurantFilters = {
   features: [],
 };
 
-export const platformNames = ["Platform A", "Platform B", "Direct"] as const;
-export type PlatformName = (typeof platformNames)[number];
+export type OrderType = "dine-in" | "delivery" | "takeaway";
+
+export type PriceVerificationStatus =
+  | "verified_menu"
+  | "verified_manual"
+  | "demo_simulated"
+  | "estimated";
+
+export const platformNames = [
+  "Direct Dine-In",
+  "Direct Takeaway",
+  "Direct Online",
+  "Platform A",
+  "Platform B",
+  "Direct",
+] as const;
+export type PlatformName = (typeof platformNames)[number] | string;
 
 export interface PriceRow {
-  platform: PlatformName;
-  itemPrice: number;
-  deliveryFee: number;
-  platformFee: number;
-  discount: number;
-  finalPrice: number;
+  platform: string;
+  orderType: OrderType;
+  servingSize?: string;
+  itemPrice: number | null;
+  deliveryFee?: number | null;
+  platformFee?: number | null;
+  packagingFee?: number | null;
+  taxes?: number | null;
+  discount?: number | null;
+  discountCode?: string;
+  finalPrice: number | null;
+  isAvailable: boolean;
+  unavailableReason?: string;
+  verificationStatus: PriceVerificationStatus;
+  lastUpdated: string;
+  sourceNote?: string;
+}
+
+export interface DishPriceComparison {
+  itemName: string;
+  servingSize: string;
+  description?: string;
+  rows: PriceRow[];
 }
 
 export type DealCategoryKey =

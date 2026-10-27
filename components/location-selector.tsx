@@ -5,9 +5,25 @@ import { MapPin, ChevronDown } from "lucide-react";
 
 const CITIES = ["Chandigarh", "Mohali", "Panchkula", "Delhi"];
 
-export function LocationSelector() {
-  const [city, setCity] = useState(CITIES[0]);
+interface LocationSelectorProps {
+  value?: string;
+  onChange?: (city: string) => void;
+}
+
+export function LocationSelector({ value, onChange }: LocationSelectorProps = {}) {
+  const [internalCity, setInternalCity] = useState(CITIES[0]);
   const [open, setOpen] = useState(false);
+
+  const city = value ?? internalCity;
+
+  function handleSelect(nextCity: string) {
+    if (onChange) {
+      onChange(nextCity);
+    } else {
+      setInternalCity(nextCity);
+    }
+    setOpen(false);
+  }
 
   return (
     <div className="relative shrink-0">
@@ -26,11 +42,10 @@ export function LocationSelector() {
             <li key={c}>
               <button
                 type="button"
-                onClick={() => {
-                  setCity(c);
-                  setOpen(false);
-                }}
-                className="w-full px-4 py-2.5 text-left text-sm text-ink hover:bg-paper-dim"
+                onClick={() => handleSelect(c)}
+                className={`w-full px-4 py-2.5 text-left text-sm hover:bg-paper-dim ${
+                  c === city ? "font-semibold text-chili bg-paper-dim/60" : "text-ink"
+                }`}
               >
                 {c}
               </button>

@@ -42,13 +42,14 @@ export function Navbar() {
           >
             <Search className="h-5 w-5" />
           </button>
-          <button
+          <Link
+            href="/restaurants"
             aria-label="Choose location"
             className="hidden h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-paper-dim hover:text-ink sm:flex"
           >
-            <MapPin className="h-4 w-4" />
-            Chandigarh
-          </button>
+            <MapPin className="h-4 w-4 text-chili" />
+            Tricity &amp; Delhi
+          </Link>
           <Link
             href="/profile"
             aria-label="Login or profile"
