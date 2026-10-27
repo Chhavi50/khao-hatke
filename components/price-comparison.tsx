@@ -365,7 +365,7 @@ export function PriceComparison({
                   </td>
 
                   {/* Discounts */}
-                  <td className="price-mono px-3 py-3 text-right text-curry-600 font-medium">
+                  <td className="price-mono px-3 py-3 text-right text-curry-400 font-medium">
                     {row.discount !== null && row.discount !== undefined && row.discount > 0 ? (
                       <span>
                         -{formatINR(row.discount)}
@@ -385,7 +385,7 @@ export function PriceComparison({
                   {/* Final Price */}
                   <td className="price-mono px-4 py-3 text-right font-bold text-ink">
                     {row.isAvailable && row.finalPrice !== null ? (
-                      <span className={isBest ? "text-curry-700 text-base" : ""}>
+                      <span className={isBest ? "text-orange-400 font-extrabold text-base" : ""}>
                         {formatINR(row.finalPrice)}
                       </span>
                     ) : (
@@ -483,7 +483,7 @@ export function PriceComparison({
                   </span>
                 </div>
                 {row.discount && row.discount > 0 ? (
-                  <div className="col-span-2 text-curry-700 font-medium">
+                  <div className="col-span-2 text-orange-400 font-medium">
                     Discount applied: -{formatINR(row.discount)}{" "}
                     {row.discountCode && `(${row.discountCode})`}
                   </div>

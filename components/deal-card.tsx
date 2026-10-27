@@ -45,7 +45,7 @@ export function DealCard({ deal, restaurant, highlightBest }: DealCardProps) {
       <div className="flex flex-1 flex-col gap-2.5 p-5">
         <div>
           <Link
-            href={`/restaurants/${restaurant.slug}`}
+            href={`/restaurants/${restaurant.slug || restaurant.id}`}
             className="font-display text-base font-bold leading-tight text-ink hover:text-chili transition-colors"
           >
             {restaurant.name}
@@ -70,17 +70,19 @@ export function DealCard({ deal, restaurant, highlightBest }: DealCardProps) {
             {restaurant.rating.toFixed(1)}
             <Star className="h-3 w-3 fill-amber-300" strokeWidth={0} />
           </span>
-          <span className="flex items-center gap-1">
-            <MapPin className="h-3.5 w-3.5 text-chili" />
-            {restaurant.distanceKm} km
-          </span>
+          {typeof restaurant.distanceKm === "number" && restaurant.distanceKm > 0 && (
+            <span className="flex items-center gap-1">
+              <MapPin className="h-3.5 w-3.5 text-chili" />
+              {restaurant.distanceKm.toFixed(1)} km
+            </span>
+          )}
           <span className="text-ink-soft/90">{deal.platform}</span>
           <span className="text-ink-soft/80">{formatExpiry(deal.expiresAt)}</span>
         </div>
 
         <div className="mt-auto flex items-center justify-between gap-2 pt-3">
           <Link
-            href={`/restaurants/${restaurant.slug}#price-comparison`}
+            href={`/restaurants/${restaurant.slug || restaurant.id}#price-comparison`}
             className="orange-glow-btn rounded-full px-4 py-2 text-xs font-bold text-white shadow-glow-orange"
           >
             View &amp; Compare

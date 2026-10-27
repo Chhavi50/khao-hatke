@@ -85,7 +85,7 @@ export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
         <div className="flex items-start justify-between gap-2">
           <div>
             <Link
-              href={`/restaurants/${slug}`}
+              href={`/restaurants/${slug || id}`}
               className="font-display text-lg font-bold leading-tight text-white transition-colors hover:text-orange-400"
             >
               {name}

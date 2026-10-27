@@ -53,22 +53,34 @@ export default function RestaurantsPage() {
   const [providerNotice, setProviderNotice] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const isInitializedRef = useRef(false);
 
-  // Initialize all discovery state cleanly from URL search parameters on mount
+  // Initialize discovery state from URL search parameters on mount & on browser back/forward
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const state = parseDiscoveryStateFromUrl(params);
-    setQuery(state.query);
-    setCity(state.city);
-    setSortKey(state.sortKey);
-    setFilters(state.filters);
+    function applyUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const state = parseDiscoveryStateFromUrl(params);
+      setQuery(state.query);
+      setCity(state.city);
+      setSortKey(state.sortKey);
+      setFilters(state.filters);
+    }
+
+    applyUrlParams();
+    isInitializedRef.current = true;
+
+    window.addEventListener("popstate", applyUrlParams);
+    return () => window.removeEventListener("popstate", applyUrlParams);
   }, []);
 
   // Synchronize complete active discovery state (query, city, sort, all filters) with URL
   useEffect(() => {
+    if (!isInitializedRef.current) return;
     const nextSearch = serializeDiscoveryStateToUrl(filters, query, city, sortKey);
     const newUrl = nextSearch ? `${window.location.pathname}${nextSearch}` : window.location.pathname;
-    window.history.replaceState(null, "", newUrl);
+    if (window.location.search !== nextSearch) {
+      window.history.replaceState(null, "", newUrl);
+    }
   }, [query, city, filters, sortKey]);
 
   // Fetch from server /api/restaurants with debouncing

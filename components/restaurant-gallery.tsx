@@ -4,14 +4,15 @@ import { useState } from "react";
 import Image from "next/image";
 
 export function RestaurantGallery({ images, name }: { images: string[]; name: string }) {
-  const gallery = images.length > 0 ? images : ["/placeholder-restaurant.svg"];
+  const gallery = Array.isArray(images) && images.length > 0 ? images : ["/placeholder-restaurant.svg"];
   const [active, setActive] = useState(0);
+  const currentImage = gallery[active] || gallery[0] || "/placeholder-restaurant.svg";
 
   return (
     <div>
       <div className="relative h-72 w-full overflow-hidden rounded-3xl border border-white/10 shadow-2xl sm:h-[420px]">
         <Image
-          src={gallery[active]}
+          src={currentImage}
           alt={name}
           fill
           priority

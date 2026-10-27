@@ -127,7 +127,13 @@ export function sortBySavings(deals: Deal[]): Deal[] {
 }
 
 export function sortByExpiry(deals: Deal[]): Deal[] {
-  return [...deals].sort((a, b) => new Date(a.expiresAt).getTime() - new Date(b.expiresAt).getTime());
+  return [...deals].sort((a, b) => {
+    const timeA = a.expiresAt ? new Date(a.expiresAt).getTime() : Infinity;
+    const timeB = b.expiresAt ? new Date(b.expiresAt).getTime() : Infinity;
+    const safeA = Number.isNaN(timeA) ? Infinity : timeA;
+    const safeB = Number.isNaN(timeB) ? Infinity : timeB;
+    return safeA - safeB;
+  });
 }
 
 export function formatExpiry(expiresAt: string, now: Date = new Date()): string {
