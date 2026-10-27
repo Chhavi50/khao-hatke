@@ -1,5 +1,9 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Search, MapPin, UserRound } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Search, MapPin, UserRound, Menu, X, ArrowRight } from "lucide-react";
 
 const NAV_LINKS = [
   { label: "Discover", href: "/" },
@@ -11,54 +15,198 @@ const NAV_LINKS = [
 ];
 
 export function Navbar() {
+  const router = useRouter();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+
+  // Close menus on Escape key
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setIsMenuOpen(false);
+        setIsSearchOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Focus search input when search opens
+  useEffect(() => {
+    if (isSearchOpen && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [isSearchOpen]);
+
+  function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = searchQuery.trim();
+    setIsSearchOpen(false);
+    setIsMenuOpen(false);
+    if (trimmed) {
+      router.push(`/restaurants?q=${encodeURIComponent(trimmed)}`);
+    } else {
+      router.push("/restaurants");
+    }
+  }
+
+  function handleNavClick() {
+    setIsMenuOpen(false);
+    setIsSearchOpen(false);
+  }
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-paper/90 backdrop-blur">
+    <header ref={headerRef} className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0C0A09]/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-ink text-base">
+        {/* Brand */}
+        <Link href="/" onClick={handleNavClick} className="group flex items-center gap-2.5">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-lg shadow-[0_0_15px_rgba(249,115,22,0.4)] transition-transform duration-300 group-hover:scale-105">
             🍛
           </span>
-          <span className="font-display text-lg font-bold tracking-tight text-ink">
-            Khao Hatke
-          </span>
+          <div className="flex flex-col">
+            <span className="font-display text-lg font-bold tracking-tight text-white group-hover:text-orange-400 transition-colors">
+              Khao Hatke
+            </span>
+            <span className="text-[10px] font-medium tracking-wider text-orange-400/90 uppercase -mt-1 hidden sm:block">
+              Price Comparison
+            </span>
+          </div>
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex">
+        {/* Desktop Navigation */}
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.label}
               href={link.href}
-              className="rounded-full px-4 py-2 text-sm font-medium text-ink-soft transition-colors hover:bg-paper-dim hover:text-ink"
+              className="rounded-full px-4 py-2 text-sm font-medium text-stone-300 transition-all hover:bg-white/[0.06] hover:text-white active:scale-95"
             >
               {link.label}
             </Link>
           ))}
         </nav>
 
-        <div className="flex items-center gap-1">
+        {/* Header Right Actions */}
+        <div className="flex items-center gap-2">
+          {/* Mobile Search Toggle */}
           <button
-            aria-label="Search"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-ink-soft hover:bg-paper-dim hover:text-ink md:hidden"
+            type="button"
+            onClick={() => {
+              setIsSearchOpen((prev) => !prev);
+              if (isMenuOpen) setIsMenuOpen(false);
+            }}
+            aria-label={isSearchOpen ? "Close search bar" : "Search restaurants"}
+            aria-expanded={isSearchOpen}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-stone-300 transition-colors hover:bg-white/[0.08] hover:text-white md:hidden"
           >
-            <Search className="h-5 w-5" />
+            {isSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
           </button>
+
+          {/* Location Badge (Tablet & Desktop) */}
           <Link
             href="/restaurants"
             aria-label="Choose location"
-            className="hidden h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-soft hover:bg-paper-dim hover:text-ink sm:flex"
+            className="hidden h-10 items-center gap-2 rounded-full border border-white/[0.08] bg-stone-900/60 px-3.5 text-xs font-semibold text-stone-200 backdrop-blur-md transition-colors hover:border-orange-500/40 hover:text-white sm:flex"
           >
-            <MapPin className="h-4 w-4 text-chili" />
-            Tricity &amp; Delhi
+            <MapPin className="h-3.5 w-3.5 text-orange-500 animate-pulse" />
+            <span>Tricity &amp; Delhi</span>
           </Link>
+
+          {/* Profile / Food Passport Link */}
           <Link
             href="/profile"
-            aria-label="Login or profile"
-            className="flex h-10 w-10 items-center justify-center rounded-full bg-ink text-paper hover:bg-ink/90"
+            onClick={handleNavClick}
+            aria-label="User profile and food passport"
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
           >
             <UserRound className="h-4.5 w-4.5" />
           </Link>
+
+          {/* Mobile Hamburger Menu Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setIsMenuOpen((prev) => !prev);
+              if (isSearchOpen) setIsSearchOpen(false);
+            }}
+            aria-label={isMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-navigation-drawer"
+            className="flex h-10 w-10 items-center justify-center rounded-full text-stone-300 transition-colors hover:bg-white/[0.08] hover:text-white md:hidden"
+          >
+            {isMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
       </div>
+
+      {/* Expandable Mobile Search Field */}
+      {isSearchOpen && (
+        <div className="border-t border-white/[0.08] bg-[#120F0D]/95 px-4 py-3 backdrop-blur-xl md:hidden">
+          <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+              <input
+                ref={searchInputRef}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search restaurants, cuisines, dishes..."
+                className="w-full rounded-full border border-white/10 bg-stone-900/80 py-2 pl-9 pr-3 text-sm text-white placeholder:text-stone-400 focus:border-orange-500 focus:outline-none focus:ring-1 focus:ring-orange-500"
+              />
+            </div>
+            <button
+              type="submit"
+              className="flex h-9 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-amber-600 px-4 text-xs font-semibold text-white shadow-[0_0_15px_rgba(249,115,22,0.35)] transition-colors hover:brightness-110"
+            >
+              Search
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Mobile Navigation Drawer */}
+      {isMenuOpen && (
+        <div
+          id="mobile-navigation-drawer"
+          className="border-t border-white/[0.08] bg-[#120F0D]/95 px-4 py-4 shadow-2xl backdrop-blur-2xl md:hidden"
+        >
+          <nav className="flex flex-col space-y-1" aria-label="Mobile navigation">
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.label}
+                href={link.href}
+                onClick={handleNavClick}
+                className="flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium text-stone-200 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                <span>{link.label}</span>
+                <ArrowRight className="h-4 w-4 text-stone-500" />
+              </Link>
+            ))}
+          </nav>
+
+          <div className="mt-4 border-t border-white/[0.08] pt-4 space-y-2">
+            <Link
+              href="/restaurants"
+              onClick={handleNavClick}
+              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
+            >
+              <MapPin className="h-4 w-4 text-orange-500" />
+              <span>Location: Tricity &amp; Delhi</span>
+            </Link>
+            <Link
+              href="/profile"
+              onClick={handleNavClick}
+              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
+            >
+              <UserRound className="h-4 w-4 text-amber-500" />
+              <span>Food Passport &amp; Local Storage</span>
+            </Link>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

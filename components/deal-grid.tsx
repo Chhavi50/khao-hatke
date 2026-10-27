@@ -12,16 +12,20 @@ interface DealGridProps {
 export function DealGrid({ deals, restaurantsById, bestDealId, onClearFilters }: DealGridProps) {
   if (deals.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-line bg-white/50 px-6 py-20 text-center">
+      <div className="glass-card flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">
         <span className="text-4xl">🏷️</span>
         <h3 className="mt-4 font-display text-xl font-bold text-ink">No hatke deals here yet.</h3>
         <p className="mt-1.5 max-w-sm text-sm text-ink-soft">
           Try another category or clear your filters.
         </p>
         {onClearFilters && (
-          <Button variant="outline" size="sm" className="mt-5" onClick={onClearFilters}>
-            Clear filters
-          </Button>
+          <button
+            type="button"
+            className="orange-glow-btn mt-5 rounded-full px-5 py-2 text-xs font-bold text-white shadow-glow-orange"
+            onClick={onClearFilters}
+          >
+            Clear Filters
+          </button>
         )}
       </div>
     );

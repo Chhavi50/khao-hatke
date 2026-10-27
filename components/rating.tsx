@@ -8,21 +8,14 @@ interface RatingProps {
 }
 
 export function Rating({ value, reviewCount, className }: RatingProps) {
-  const tier = value >= 4.5 ? "bg-curry-500" : value >= 4.0 ? "bg-turmeric-600" : "bg-ink-soft";
-
   return (
-    <span className={cn("inline-flex items-center gap-1.5 text-sm", className)}>
-      <span
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold text-paper",
-          tier
-        )}
-      >
-        {value.toFixed(1)}
-        <Star className="h-3 w-3 fill-paper" strokeWidth={0} />
+    <span className={cn("inline-flex items-center gap-2 text-xs", className)}>
+      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 font-bold text-amber-400 backdrop-blur-sm">
+        <Star className="h-3 w-3 fill-amber-400 text-amber-400" />
+        <span>{value.toFixed(1)}</span>
       </span>
       {typeof reviewCount === "number" && (
-        <span className="text-ink-soft">{reviewCount.toLocaleString("en-IN")} reviews</span>
+        <span className="text-stone-400 font-medium">({reviewCount.toLocaleString("en-IN")})</span>
       )}
     </span>
   );

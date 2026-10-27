@@ -27,8 +27,8 @@ interface FilterPanelProps {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="border-b border-line py-5 first:pt-0 last:border-none">
-      <h3 className="mb-3 text-sm font-semibold text-ink">{title}</h3>
+    <div className="border-b border-white/10 py-5 first:pt-0 last:border-none">
+      <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-ink-soft">{title}</h3>
       {children}
     </div>
   );
@@ -48,10 +48,10 @@ function Chip({
       type="button"
       onClick={onClick}
       className={cn(
-        "rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+        "rounded-full border px-3 py-1.5 text-xs font-medium transition-all duration-200",
         active
-          ? "border-ink bg-ink text-paper"
-          : "border-line bg-transparent text-ink-soft hover:border-ink hover:text-ink"
+          ? "border-chili bg-chili/25 text-white shadow-glow-orange font-semibold"
+          : "border-white/10 bg-white/5 text-ink-soft hover:border-white/20 hover:text-ink hover:bg-white/10"
       )}
     >
       {children}

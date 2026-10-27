@@ -16,9 +16,10 @@ export function RestaurantActions({
   address: string;
 }) {
   const router = useRouter();
-  const { addToCompare } = useCompare();
+  const { addToCompare, isSelected } = useCompare();
   const { isFavorited, toggleFavorite } = useFavorites();
   const saved = isFavorited(restaurantId);
+  const comparing = isSelected(restaurantId);
 
   async function handleShare() {
     const shareData = { title: name, text: `Check out ${name} on Khao Hatke`, url: typeof window !== "undefined" ? window.location.href : "" };
@@ -39,7 +40,9 @@ export function RestaurantActions({
   }
 
   function handleComparePrices() {
-    addToCompare(restaurantId);
+    if (!comparing) {
+      addToCompare(restaurantId);
+    }
     router.push("/compare");
   }
 
@@ -49,36 +52,43 @@ export function RestaurantActions({
         type="button"
         onClick={() => void toggleFavorite(restaurantId)}
         className={cn(
-          "flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors",
-          saved ? "border-chili bg-chili text-paper" : "border-line text-ink hover:border-ink"
+          "flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-all duration-200",
+          saved
+            ? "border-rose-500 bg-rose-500/20 text-rose-300 shadow-glow-orange"
+            : "border-white/10 bg-white/5 text-ink hover:border-white/20 hover:bg-white/10 hover:text-white"
         )}
       >
-        <Heart className={cn("h-4 w-4", saved && "fill-paper")} />
-        {saved ? "Saved" : "Save"}
+        <Heart className={cn("h-4 w-4", saved ? "fill-rose-400 text-rose-400" : "text-ink-soft")} />
+        <span>{saved ? "Saved" : "Save"}</span>
       </button>
       <button
         type="button"
         onClick={handleShare}
-        className="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold text-ink hover:border-ink"
+        className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-ink hover:border-white/20 hover:bg-white/10 hover:text-white transition-all"
       >
-        <Share2 className="h-4 w-4" />
-        Share
+        <Share2 className="h-4 w-4 text-ink-soft" />
+        <span>Share</span>
       </button>
       <button
         type="button"
         onClick={handleDirections}
-        className="flex items-center gap-2 rounded-full border border-line px-4 py-2 text-sm font-semibold text-ink hover:border-ink"
+        className="flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-ink hover:border-white/20 hover:bg-white/10 hover:text-white transition-all"
       >
-        <Navigation className="h-4 w-4" />
-        Directions
+        <Navigation className="h-4 w-4 text-chili" />
+        <span>Directions</span>
       </button>
       <button
         type="button"
         onClick={handleComparePrices}
-        className="flex items-center gap-2 rounded-full bg-chili px-4 py-2 text-sm font-semibold text-paper hover:bg-chili-600"
+        className={cn(
+          "flex items-center gap-2 rounded-full px-5 py-2 text-sm font-bold transition-all shadow-glow-orange",
+          comparing
+            ? "border border-curry/50 bg-curry/20 text-curry"
+            : "orange-glow-btn text-white"
+        )}
       >
         <Scale className="h-4 w-4" />
-        Compare prices
+        <span>{comparing ? "In Compare (View)" : "Compare Prices"}</span>
       </button>
     </div>
   );

@@ -12,10 +12,10 @@ function initials(name: string) {
 
 export function ReviewCard({ review }: { review: Review }) {
   return (
-    <div className="rounded-2xl border border-line bg-white/50 p-4">
+    <div className="glass-card rounded-2xl border border-white/10 bg-[#18130E]/80 p-4 shadow-sm backdrop-blur-md">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-turmeric-100 text-xs font-bold text-turmeric-700">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-chili/30 to-amber-500/20 border border-white/10 text-xs font-bold text-amber-300">
             {initials(review.author)}
           </span>
           <div>
@@ -29,12 +29,12 @@ export function ReviewCard({ review }: { review: Review }) {
             </p>
           </div>
         </div>
-        <span className="flex items-center gap-1 rounded-md bg-curry-50 px-1.5 py-0.5 text-xs font-bold text-curry-600">
+        <span className="flex items-center gap-1 rounded-full bg-amber-500/20 border border-amber-500/30 px-2 py-0.5 text-xs font-bold text-amber-300">
           {review.rating.toFixed(1)}
-          <Star className="h-3 w-3 fill-curry-600" strokeWidth={0} />
+          <Star className="h-3 w-3 fill-amber-300" strokeWidth={0} />
         </span>
       </div>
-      <p className="mt-3 text-sm text-ink-soft">{review.text}</p>
+      <p className="mt-3 text-sm text-ink-soft leading-relaxed">{review.text}</p>
     </div>
   );
 }

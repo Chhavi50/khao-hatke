@@ -28,21 +28,21 @@ export function DealBadge({ listedPrice, bestPrice }: DealBadgeProps) {
 
   if (!hasListed) {
     return (
-      <div className="price-mono text-lg font-semibold text-ink">{formatINR(bestPrice)}</div>
+      <div className="price-mono text-lg font-bold text-white">{formatINR(bestPrice)}</div>
     );
   }
 
   const savings = listedPrice - bestPrice;
 
   return (
-    <div className="flex items-end gap-2">
+    <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2">
       <div className="flex items-baseline gap-1.5">
-        <span className="price-mono text-xs text-ink-soft line-through decoration-chili/60">
+        <span className="price-mono text-xs text-stone-500 line-through decoration-orange-500/50">
           {formatINR(listedPrice)}
         </span>
-        <span className="price-mono text-lg font-bold text-ink">{formatINR(bestPrice)}</span>
+        <span className="price-mono text-lg font-extrabold text-white">{formatINR(bestPrice)}</span>
       </div>
-      <span className="ticket-stub inline-flex items-center bg-curry-50 px-2 py-0.5 text-[11px] font-bold text-curry-600">
+      <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-950/70 px-2 py-0.5 text-[10px] font-bold text-emerald-400 backdrop-blur-md">
         Save {formatINR(savings)}
       </span>
     </div>

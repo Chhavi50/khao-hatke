@@ -1,11 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
-import { searchRestaurantsWithProvider } from "@/services/places-provider";
+import { searchRestaurantsWithProvider, getRestaurantByIdOrSlug } from "@/services/places-provider";
+import type { Restaurant } from "@/types";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
+
+    // Support resolving specific restaurant IDs (e.g. for Compare and Favorites)
+    const idsParam = searchParams.get("ids") || searchParams.get("id");
+    if (idsParam) {
+      const ids = idsParam
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const resolved = await Promise.all(ids.map((id) => getRestaurantByIdOrSlug(id)));
+      const restaurants = resolved.filter((r): r is Restaurant => r !== undefined);
+      return NextResponse.json(
+        {
+          restaurants,
+          total: restaurants.length,
+          source: "live_or_cached",
+          isFallback: false,
+        },
+        { status: 200 }
+      );
+    }
+
     const query = searchParams.get("q") || "";
     const city = searchParams.get("city") || "Chandigarh";
     const category = searchParams.get("category") || undefined;

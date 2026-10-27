@@ -45,6 +45,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
     items: menu.filter((m) => m.category === cat),
   })).filter((group) => group.items.length > 0);
 
+  const comparedDishNames = new Set(dishComparisons.map((d) => d.itemName.trim().toLowerCase()));
   const flagshipItemName = popularDishes[0]?.name ?? "Best-selling item";
 
   const avgRating = restaurant.rating;
@@ -182,9 +183,9 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
           },
           { label: "Hours", value: restaurant.openNow ? "Open now" : "Closed" },
         ].map((block) => (
-          <div key={block.label} className="rounded-xl border border-line bg-white/50 p-3 text-center">
-            <p className="text-[11px] uppercase tracking-wide text-ink-soft">{block.label}</p>
-            <p className="mt-1 truncate text-sm font-semibold text-ink">{block.value}</p>
+          <div key={block.label} className="glass-card rounded-2xl border border-white/10 bg-[#16120E]/80 p-3.5 text-center backdrop-blur-md shadow-sm">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">{block.label}</p>
+            <p className="mt-1 truncate text-sm font-bold text-ink">{block.value}</p>
           </div>
         ))}
       </div>
@@ -198,7 +199,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
             {restaurant.features.map((f) => (
               <span
                 key={f}
-                className="rounded-full border border-line bg-paper-dim px-3 py-1 text-xs font-medium text-ink-soft"
+                className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-ink-soft"
               >
                 {f}
               </span>
@@ -220,12 +221,16 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
           </div>
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {popularDishes.map((item) => (
-              <MenuItemCard key={item.id} item={item} />
+              <MenuItemCard
+                key={item.id}
+                item={item}
+                hasPriceComparison={comparedDishNames.has(item.name.trim().toLowerCase())}
+              />
             ))}
           </div>
         </section>
       ) : (
-        <section className="mt-10 rounded-2xl border border-line bg-white/40 p-5">
+        <section className="mt-10 rounded-3xl border border-dashed border-white/15 bg-[#16120E]/80 p-6 backdrop-blur-md shadow-card">
           <h2 className="font-display text-lg font-bold text-ink">Menu &amp; Ordering</h2>
           <p className="mt-1 text-sm text-ink-soft">
             Live menu items and delivery pricing for this directory entry are not yet connected. Khao Hatke does not fabricate real-time prices.
@@ -252,7 +257,11 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
                 </h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {group.items.map((item) => (
-                    <MenuItemCard key={item.id} item={item} />
+                    <MenuItemCard
+                      key={item.id}
+                      item={item}
+                      hasPriceComparison={comparedDishNames.has(item.name.trim().toLowerCase())}
+                    />
                   ))}
                 </div>
               </div>
@@ -262,7 +271,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
       )}
 
       {/* Price comparison */}
-      <section className="mt-10">
+      <section id="price-comparison" className="mt-10 scroll-mt-24">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-xl font-bold text-ink">Compare prices</h2>
           <span className="text-xs text-ink-soft">
@@ -275,6 +284,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
             rows={priceRows}
             dishes={dishComparisons}
             restaurantName={restaurant.name}
+            restaurantId={restaurant.id}
           />
         </div>
       </section>
@@ -294,18 +304,18 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
           ) : null}
         </div>
         <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-[220px_1fr]">
-          <div className="rounded-2xl border border-line bg-white/50 p-4">
-            <p className="price-mono text-4xl font-bold text-ink">{avgRating > 0 ? avgRating.toFixed(1) : "—"}</p>
-            <div className="mt-1 flex items-center gap-1 text-turmeric-600">
+          <div className="glass-card rounded-2xl border border-white/10 bg-[#16120E]/90 p-5 shadow-card backdrop-blur-md">
+            <p className="price-mono text-4xl font-extrabold text-ink">{avgRating > 0 ? avgRating.toFixed(1) : "—"}</p>
+            <div className="mt-1 flex items-center gap-1 text-amber-400">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Star
                   key={i}
-                  className={`h-4 w-4 ${i < Math.round(avgRating) ? "fill-turmeric-500" : "fill-line"}`}
+                  className={`h-4 w-4 ${i < Math.round(avgRating) ? "fill-amber-400" : "fill-white/15"}`}
                   strokeWidth={0}
                 />
               ))}
             </div>
-            <p className="mt-1 text-xs text-ink-soft">
+            <p className="mt-1.5 text-xs text-ink-soft">
               {restaurant.reviewCount.toLocaleString("en-IN")}{" "}
               {restaurant.listingSource === "google_places" ? "public Google ratings" : "ratings"}
             </p>
@@ -315,9 +325,9 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
                 {ratingBuckets.map((b) => (
                   <div key={b.star} className="flex items-center gap-2 text-xs text-ink-soft">
                     <span className="w-3">{b.star}</span>
-                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-paper-dim">
+                    <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                       <div
-                        className="h-full bg-turmeric-500"
+                        className="h-full bg-amber-400 rounded-full"
                         style={{
                           width: `${restaurantReviews.length ? (b.count / restaurantReviews.length) * 100 : 0}%`,
                         }}
@@ -328,7 +338,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
               </div>
             )}
 
-            <div className="mt-5 rounded-xl border border-dashed border-line p-3">
+            <div className="mt-5 rounded-xl border border-dashed border-white/15 bg-white/5 p-3.5">
               <p className="text-xs font-bold text-ink">
                 {restaurant.listingSource === "google_places"
                   ? "Google Places Ratings"
@@ -336,11 +346,11 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
                   ? "Demonstration Sample"
                   : "Verified Reviews"}
               </p>
-              <p className="mt-1 text-xs text-ink-soft">
+              <p className="mt-1 text-[11px] text-ink-soft leading-relaxed">
                 {restaurant.listingSource === "google_places"
-                  ? "Rating and review totals are sourced directly from public Google Places directory data. Khao Hatke does not verify individual reviewer claims or menu items for this venue."
+                  ? "Rating and review totals are sourced directly from public Google Places directory data."
                   : isDemo
-                  ? "Reviews shown above are sample demonstration entries for interface testing and do not represent verified customer testimonials."
+                  ? "Reviews shown above are sample demonstration entries for interface testing."
                   : "Khao Hatke only displays verified user reviews where authorized."}
               </p>
             </div>
@@ -350,7 +360,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
             {restaurantReviews.length > 0 ? (
               restaurantReviews.map((r) => <ReviewCard key={r.id} review={r} />)
             ) : (
-              <div className="rounded-2xl border border-dashed border-line p-6 text-center text-sm text-ink-soft">
+              <div className="rounded-2xl border border-dashed border-white/15 bg-white/5 p-8 text-center text-sm text-ink-soft">
                 <p>No verified customer reviews logged in Khao Hatke for this venue yet.</p>
                 <p className="mt-1 text-xs">
                   {restaurant.listingSource === "google_places"

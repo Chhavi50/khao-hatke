@@ -19,12 +19,12 @@ interface SortDropdownProps {
 
 export function SortDropdown({ value, onChange }: SortDropdownProps) {
   return (
-    <label className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-2 text-sm text-ink">
-      <ArrowUpDown className="h-4 w-4 text-ink-soft" />
+    <label className="flex items-center gap-2 rounded-full border border-white/10 bg-[#1C1814]/80 px-3.5 py-2 text-sm text-ink backdrop-blur-md hover:border-white/20 transition-colors cursor-pointer">
+      <ArrowUpDown className="h-4 w-4 text-chili" />
       <select
         value={value}
         onChange={(e) => onChange(e.target.value as SortKey)}
-        className="bg-transparent pr-1 font-medium focus:outline-none"
+        className="bg-transparent text-ink pr-1 font-medium focus:outline-none cursor-pointer [&>option]:bg-[#18130E] [&>option]:text-white"
       >
         {SORT_OPTIONS.map((opt) => (
           <option key={opt.key} value={opt.key}>

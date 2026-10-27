@@ -24,17 +24,78 @@ import {
 } from "@/services/deals";
 
 /**
- * Thin data-access layer. Every read goes through a function here rather
- * than importing the raw mock arrays directly, so swapping this for
- * Supabase queries later only touches this file.
+ * Client-side registry for dynamically fetched venues (e.g. Google Places).
+ * Preserves demo restaurant lookup while enabling live venues in Compare and Favorites.
  */
+const dynamicRestaurantsCache = new Map<string, Restaurant>();
+
+export function registerDynamicRestaurant(restaurant: Restaurant): void {
+  if (!restaurant || !restaurant.id) return;
+  dynamicRestaurantsCache.set(restaurant.id, restaurant);
+  if (restaurant.slug) {
+    dynamicRestaurantsCache.set(restaurant.slug, restaurant);
+  }
+}
+
+export function registerDynamicRestaurants(list: Restaurant[]): void {
+  if (!Array.isArray(list)) return;
+  for (const r of list) {
+    registerDynamicRestaurant(r);
+  }
+}
 
 export function getRestaurants(): Restaurant[] {
   return restaurants;
 }
 
+/**
+ * Resolves a restaurant from static demo listings or dynamic cache.
+ */
 export function getRestaurantById(id: string): Restaurant | undefined {
-  return restaurants.find((r) => r.id === id || r.slug === id);
+  return restaurants.find((r) => r.id === id || r.slug === id) ?? dynamicRestaurantsCache.get(id);
+}
+
+/**
+ * Asynchronously resolves restaurant IDs, querying /api/restaurants for any
+ * IDs not present in static or in-memory caches.
+ */
+export async function fetchRestaurantsByIds(ids: string[]): Promise<Restaurant[]> {
+  if (!Array.isArray(ids) || ids.length === 0) return [];
+
+  const resolved: Restaurant[] = [];
+  const missingIds: string[] = [];
+
+  for (const id of ids) {
+    const cached = getRestaurantById(id);
+    if (cached) {
+      resolved.push(cached);
+    } else {
+      missingIds.push(id);
+    }
+  }
+
+  if (missingIds.length === 0) {
+    return resolved;
+  }
+
+  try {
+    const res = await fetch(`/api/restaurants?ids=${encodeURIComponent(missingIds.join(","))}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.restaurants)) {
+        registerDynamicRestaurants(data.restaurants);
+        for (const item of data.restaurants) {
+          if (!resolved.some((r) => r.id === item.id)) {
+            resolved.push(item);
+          }
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[fetchRestaurantsByIds] Failed to fetch missing restaurant IDs:", error);
+  }
+
+  return resolved;
 }
 
 export function getMenuItems(restaurantId: string): MenuItem[] {

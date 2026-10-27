@@ -118,6 +118,12 @@ const CATEGORY_QUERY_MAP: Record<string, { categories?: RestaurantCategory[]; cu
   desserts: { cuisines: ["Desserts"] },
   healthy: { cuisines: ["Healthy"] },
   breakfast: { cuisines: ["Breakfast"] },
+  italian: { cuisines: ["Italian"] },
+  continental: { cuisines: ["Continental"] },
+  "fast-food": { categories: ["Fast Food"] },
+  fastfood: { categories: ["Fast Food"] },
+  bakery: { categories: ["Bakery"] },
+  restaurant: { categories: ["Restaurant"] },
 };
 
 /** Applies homepage links like `/restaurants?category=pizza`. */
@@ -168,16 +174,29 @@ export function searchRestaurants(list: Restaurant[], query: string): Restaurant
   if (!q) return list;
 
   return list.filter((r) => {
+    const dishes = getMenuItems(r.id);
     const haystacks = [
       r.name,
       r.category,
       r.description,
+      r.city,
+      r.address,
       ...r.cuisines,
       ...r.tags,
       ...r.features,
-      ...getMenuItems(r.id).map((m) => m.name),
+      ...dishes.map((m) => m.name),
+      ...dishes.map((m) => m.description ?? ""),
+      ...dishes.map((m) => m.category ?? ""),
     ];
-    return haystacks.some((h) => h.toLowerCase().includes(q));
+    if (haystacks.some((h) => h.toLowerCase().includes(q))) return true;
+
+    // Check multi-word queries
+    const words = q.split(/\s+/).filter((w) => w.length > 2 && !["the", "and", "under", "near", "with", "for"].includes(w));
+    if (words.length > 1) {
+      return words.some((word) => haystacks.some((h) => h.toLowerCase().includes(word)));
+    }
+
+    return false;
   });
 }
 
