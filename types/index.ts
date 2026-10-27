@@ -122,6 +122,7 @@ export interface RestaurantFilters {
   offersOnly: boolean;
   vegOnly: boolean;
   features: Feature[];
+  tags?: PerfectFor[];
 }
 
 export const emptyFilters: RestaurantFilters = {
@@ -134,6 +135,7 @@ export const emptyFilters: RestaurantFilters = {
   offersOnly: false,
   vegOnly: false,
   features: [],
+  tags: [],
 };
 
 export type OrderType = "dine-in" | "delivery" | "takeaway";

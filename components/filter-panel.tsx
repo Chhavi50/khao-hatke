@@ -1,6 +1,6 @@
 "use client";
 
-import type { Cuisine, Feature, RestaurantCategory, RestaurantFilters } from "@/types";
+import type { Cuisine, Feature, PerfectFor, RestaurantCategory, RestaurantFilters } from "@/types";
 import { emptyFilters } from "@/types";
 import { PRICE_BUCKETS, RATING_OPTIONS, DISTANCE_OPTIONS } from "@/services/restaurant-search";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ const CUISINES: Cuisine[] = [
   "Desserts",
   "Healthy",
 ];
+const PERFECT_FOR_TAGS: PerfectFor[] = ["Study", "Work", "Date", "Friends", "Celebrations", "Late Night"];
 const FEATURES: Feature[] = ["Wifi", "Study Friendly", "Outdoor Seating", "Delivery", "Dine-in", "Cozy"];
 
 interface FilterPanelProps {
@@ -61,7 +62,7 @@ function Chip({
 
 export function FilterPanel({ filters, onChange }: FilterPanelProps) {
   function toggleArrayValue<T>(key: keyof RestaurantFilters, value: T) {
-    const current = filters[key] as unknown as T[];
+    const current = (filters[key] as unknown as T[]) ?? [];
     const next = current.includes(value)
       ? current.filter((v) => v !== value)
       : [...current, value];
@@ -96,6 +97,20 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
           {CUISINES.map((c) => (
             <Chip key={c} active={filters.cuisines.includes(c)} onClick={() => toggleArrayValue("cuisines", c)}>
               {c}
+            </Chip>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Perfect For">
+        <div className="flex flex-wrap gap-2">
+          {PERFECT_FOR_TAGS.map((t) => (
+            <Chip
+              key={t}
+              active={Boolean(filters.tags?.includes(t))}
+              onClick={() => toggleArrayValue("tags", t)}
+            >
+              {t}
             </Chip>
           ))}
         </div>

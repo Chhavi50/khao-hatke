@@ -105,6 +105,13 @@ export function RestaurantCard({ restaurant, className }: RestaurantCardProps) {
           </span>
         </div>
 
+        {restaurant.offer && (
+          <div className="flex items-center gap-1.5 rounded-xl border border-orange-500/20 bg-orange-500/10 px-2.5 py-1 text-[11px] font-semibold text-orange-300">
+            <span className="text-xs">🏷️</span>
+            <span className="truncate">{restaurant.offer}</span>
+          </div>
+        )}
+
         <div className="mt-auto flex items-end justify-between gap-2 pt-2 border-t border-white/[0.06]">
           {typeof bestPrice === "number" && bestPrice > 0 ? (
             <DealBadge listedPrice={listedPrice} bestPrice={bestPrice} />

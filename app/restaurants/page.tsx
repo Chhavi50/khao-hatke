@@ -18,7 +18,8 @@ import {
   searchRestaurants,
   sortRestaurants,
   countActiveFilters,
-  filtersFromCategoryParam,
+  parseDiscoveryStateFromUrl,
+  serializeDiscoveryStateToUrl,
   validateSearchQuery,
 } from "@/services/restaurant-search";
 import {
@@ -53,35 +54,22 @@ export default function RestaurantsPage() {
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
-  // Initialize from URL parameters
+  // Initialize all discovery state cleanly from URL search parameters on mount
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const initialQ = params.get("q") ?? params.get("tag") ?? "";
-    const initialCity = params.get("city") ?? "Chandigarh";
-    const initialSort = params.get("sort") as SortKey | null;
-    if (
-      initialSort &&
-      ["recommended", "best-deal", "lowest-price", "highest-rated", "nearest", "most-popular"].includes(initialSort)
-    ) {
-      setSortKey(initialSort);
-    }
-    setQuery(initialQ);
-    setCity(initialCity);
-    setFilters(filtersFromCategoryParam(params.get("category")));
+    const state = parseDiscoveryStateFromUrl(params);
+    setQuery(state.query);
+    setCity(state.city);
+    setSortKey(state.sortKey);
+    setFilters(state.filters);
   }, []);
 
-  // Synchronize active filters & query with URL without reloading
+  // Synchronize complete active discovery state (query, city, sort, all filters) with URL
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (query.trim()) params.set("q", query.trim());
-    if (city && city !== "Chandigarh") params.set("city", city);
-    if (filters.categories.length > 0) params.set("category", filters.categories[0].toLowerCase());
-    if (sortKey && sortKey !== "recommended") params.set("sort", sortKey);
-
-    const queryString = params.toString();
-    const newUrl = queryString ? `${window.location.pathname}?${queryString}` : window.location.pathname;
+    const nextSearch = serializeDiscoveryStateToUrl(filters, query, city, sortKey);
+    const newUrl = nextSearch ? `${window.location.pathname}${nextSearch}` : window.location.pathname;
     window.history.replaceState(null, "", newUrl);
-  }, [query, city, filters.categories, sortKey]);
+  }, [query, city, filters, sortKey]);
 
   // Fetch from server /api/restaurants with debouncing
   useEffect(() => {
