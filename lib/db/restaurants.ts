@@ -1,0 +1,404 @@
+import { getPublicSupabaseClient } from "@/lib/supabase/public";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import {
+  restaurants as demoRestaurants,
+  menuItems as demoMenuItems,
+  priceRowsByRestaurant,
+  dishPriceComparisonsByRestaurant,
+  reviews as demoReviews,
+} from "@/data/restaurants";
+import { deals as demoDeals } from "@/data/deals";
+import {
+  mapDbRestaurantToModel,
+  mapDbMenuItemToModel,
+  mapDbDealToModel,
+  mapDbPriceComparisonToRow,
+  type DbRestaurant,
+  type DbMenuItem,
+  type DbDeal,
+  type DbPriceComparison,
+} from "./mappers";
+import type {
+  Deal,
+  DishPriceComparison,
+  MenuItem,
+  PriceRow,
+  Restaurant,
+  Review,
+} from "@/types";
+
+export interface RestaurantQueryOptions {
+  status?: "published" | "draft" | "archived" | "all";
+  city?: string;
+  category?: string;
+  query?: string;
+  limit?: number;
+}
+
+/**
+ * Generates a clean URL slug from a restaurant name.
+ */
+export function generateSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/[^\w\s-]/g, "")
+    .replace(/[\s_-]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+/**
+ * Fetches published restaurants for public consumption.
+ * Priority: Supabase Database (if configured and populated) -> fallback to curated demo list.
+ */
+export async function getPublishedRestaurants(options: RestaurantQueryOptions = {}): Promise<Restaurant[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        let q = supabase
+          .from("restaurants")
+          .select("*")
+          .eq("status", "published")
+          .order("created_at", { ascending: false });
+
+        if (options.city) {
+          q = q.ilike("city", `%${options.city}%`);
+        }
+        if (options.category) {
+          q = q.eq("category", options.category);
+        }
+        if (options.limit) {
+          q = q.limit(options.limit);
+        }
+
+        const { data, error } = await q;
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return (data as DbRestaurant[]).map(mapDbRestaurantToModel);
+        }
+      }
+    } catch (err) {
+      console.warn("[getPublishedRestaurants] Supabase query failed, using fallback:", err);
+    }
+  }
+
+  // Graceful fallback to existing curated demo data
+  let filtered = [...demoRestaurants];
+  if (options.city) {
+    const c = options.city.toLowerCase();
+    const cityMatches = filtered.filter((r) => r.city.toLowerCase() === c);
+    if (cityMatches.length > 0) filtered = cityMatches;
+  }
+  if (options.category) {
+    const cat = options.category.toLowerCase();
+    filtered = filtered.filter(
+      (r) => r.category.toLowerCase() === cat || r.cuisines.some((c) => c.toLowerCase() === cat)
+    );
+  }
+  if (options.limit) {
+    filtered = filtered.slice(0, options.limit);
+  }
+  return filtered;
+}
+
+/**
+ * Fetches all restaurants for the admin panel (including drafts, archived).
+ */
+export async function getAllRestaurantsForAdmin(): Promise<DbRestaurant[]> {
+  if (isSupabaseConfigured()) {
+    const supabase = createAdminClient() || getPublicSupabaseClient();
+    if (supabase) {
+      const { data, error } = await supabase
+        .from("restaurants")
+        .select("*")
+        .order("updated_at", { ascending: false });
+
+      if (!error && Array.isArray(data)) {
+        return data as DbRestaurant[];
+      }
+    }
+  }
+
+  // Fallback demo data converted to DbRestaurant format for admin inspection
+  return demoRestaurants.map((r, i) => ({
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    short_description: r.description,
+    full_description: r.description,
+    address: r.address,
+    city: r.city,
+    locality: r.address.split(",")[0] || null,
+    state: "Punjab / Chandigarh",
+    postal_code: null,
+    latitude: r.coordinates?.lat || null,
+    longitude: r.coordinates?.lng || null,
+    category: r.category,
+    cuisines: r.cuisines,
+    tags: r.tags,
+    features: r.features,
+    price_range: r.priceForTwo,
+    average_rating: r.rating,
+    review_count: r.reviewCount,
+    opening_hours: r.openingHours,
+    phone: r.phoneNumber || null,
+    website: r.websiteUri || null,
+    primary_image: r.image,
+    gallery_images: r.images,
+    is_veg: r.isVeg,
+    best_price: r.bestPrice,
+    listed_price: r.listedPrice,
+    offer_text: r.offer || null,
+    featured: i < 3,
+    status: "published" as const,
+    source_type: "curated" as const,
+    google_place_id: r.googlePlaceId || null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }));
+}
+
+/**
+ * Fetches a single restaurant by ID or Slug.
+ * Checks Supabase database first, then fallback to demo data.
+ */
+export async function getRestaurantByIdOrSlugDb(idOrSlug: string): Promise<Restaurant | undefined> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from("restaurants")
+          .select("*")
+          .or(`id.eq.${idOrSlug},slug.eq.${idOrSlug}`)
+          .maybeSingle();
+
+        if (!error && data) {
+          return mapDbRestaurantToModel(data as DbRestaurant);
+        }
+      }
+    } catch (err) {
+      console.warn("[getRestaurantByIdOrSlugDb] Supabase query failed:", err);
+    }
+  }
+
+  // Fallback to static demo restaurants
+  return demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
+}
+
+/**
+ * Fetches menu items for a restaurant.
+ */
+export async function getMenuItemsDb(restaurantId: string): Promise<MenuItem[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from("menu_items")
+          .select("*")
+          .eq("restaurant_id", restaurantId)
+          .eq("is_available", true)
+          .order("created_at", { ascending: true });
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return (data as DbMenuItem[]).map(mapDbMenuItemToModel);
+        }
+      }
+    } catch (err) {
+      console.warn("[getMenuItemsDb] Supabase query failed:", err);
+    }
+  }
+
+  // Fallback demo menu items
+  return demoMenuItems.filter((m) => m.restaurantId === restaurantId);
+}
+
+/**
+ * Fetches price comparisons for a restaurant.
+ */
+export async function getPriceComparisonsDb(restaurantId: string): Promise<DishPriceComparison[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from("price_comparisons")
+          .select("*")
+          .eq("restaurant_id", restaurantId)
+          .order("item_name", { ascending: true });
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          // Group rows by dish/item name
+          const grouped = new Map<string, PriceRow[]>();
+          const descriptions = new Map<string, string | undefined>();
+          const servingSizes = new Map<string, string>();
+
+          for (const item of data as DbPriceComparison[]) {
+            const key = item.item_name;
+            if (!grouped.has(key)) {
+              grouped.set(key, []);
+              descriptions.set(key, item.description || undefined);
+              servingSizes.set(key, item.serving_size || "Standard");
+            }
+            grouped.get(key)!.push(mapDbPriceComparisonToRow(item));
+          }
+
+          const results: DishPriceComparison[] = [];
+          for (const [itemName, rows] of grouped.entries()) {
+            results.push({
+              itemName,
+              servingSize: servingSizes.get(itemName) || "Standard",
+              description: descriptions.get(itemName),
+              rows,
+            });
+          }
+          return results;
+        }
+      }
+    } catch (err) {
+      console.warn("[getPriceComparisonsDb] Supabase query failed:", err);
+    }
+  }
+
+  return dishPriceComparisonsByRestaurant[restaurantId] || [];
+}
+
+/**
+ * Fetches price breakdown rows for restaurant general meal comparison.
+ */
+export async function getPriceRowsDb(restaurantId: string): Promise<PriceRow[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const comparisons = await getPriceComparisonsDb(restaurantId);
+      if (comparisons.length > 0 && comparisons[0].rows.length > 0) {
+        return comparisons[0].rows;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return priceRowsByRestaurant[restaurantId] || [];
+}
+
+/**
+ * Fetches active deals from database or fallback.
+ */
+export async function getDealsDb(): Promise<Deal[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        const now = new Date().toISOString();
+        const { data, error } = await supabase
+          .from("deals")
+          .select("*")
+          .eq("status", "active")
+          .or(`expires_at.is.null,expires_at.gt.${now}`)
+          .order("created_at", { ascending: false });
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return (data as DbDeal[]).map(mapDbDealToModel);
+        }
+      }
+    } catch (err) {
+      console.warn("[getDealsDb] Supabase query failed:", err);
+    }
+  }
+
+  return demoDeals;
+}
+
+/**
+ * Fetches reviews for a restaurant.
+ */
+export async function getReviewsDb(restaurantId: string): Promise<Review[]> {
+  if (isSupabaseConfigured()) {
+    try {
+      const supabase = getPublicSupabaseClient();
+      if (supabase) {
+        const { data, error } = await supabase
+          .from("reviews")
+          .select("*")
+          .eq("restaurant_id", restaurantId)
+          .order("date", { ascending: false });
+
+        if (!error && Array.isArray(data) && data.length > 0) {
+          return data.map((r) => ({
+            id: r.id,
+            restaurantId: r.restaurant_id,
+            author: r.author,
+            rating: Number(r.rating),
+            text: r.text,
+            date: r.date,
+          }));
+        }
+      }
+    } catch (err) {
+      console.warn("[getReviewsDb] Supabase query failed:", err);
+    }
+  }
+
+  return demoReviews.filter((r) => r.restaurantId === restaurantId);
+}
+
+/**
+ * Admin dashboard metrics based on real database records.
+ */
+export async function getAdminMetrics() {
+  if (isSupabaseConfigured()) {
+    const supabase = createAdminClient() || getPublicSupabaseClient();
+    if (supabase) {
+      const [restRes, menuRes, dealsRes] = await Promise.all([
+        supabase.from("restaurants").select("id, status"),
+        supabase.from("menu_items").select("id", { count: "exact", head: true }),
+        supabase.from("deals").select("id, status, expires_at"),
+      ]);
+
+      const restaurants = restRes.data || [];
+      const totalRestaurants = restaurants.length;
+      const published = restaurants.filter((r) => r.status === "published").length;
+      const draft = restaurants.filter((r) => r.status === "draft").length;
+      const archived = restaurants.filter((r) => r.status === "archived").length;
+      const totalMenuItems = menuRes.count || 0;
+
+      const deals = dealsRes.data || [];
+      const now = new Date().getTime();
+      let activeDeals = 0;
+      let expiredDeals = 0;
+      for (const d of deals) {
+        if (d.status === "expired" || (d.expires_at && new Date(d.expires_at).getTime() < now)) {
+          expiredDeals++;
+        } else if (d.status === "active") {
+          activeDeals++;
+        }
+      }
+
+      return {
+        totalRestaurants,
+        publishedRestaurants: published,
+        draftRestaurants: draft,
+        archivedRestaurants: archived,
+        totalMenuItems,
+        activeDeals,
+        expiredDeals,
+        isDatabaseConnected: true,
+      };
+    }
+  }
+
+  // Demo fallback statistics
+  return {
+    totalRestaurants: demoRestaurants.length,
+    publishedRestaurants: demoRestaurants.length,
+    draftRestaurants: 0,
+    archivedRestaurants: 0,
+    totalMenuItems: demoMenuItems.length,
+    activeDeals: demoDeals.length,
+    expiredDeals: 0,
+    isDatabaseConnected: false,
+  };
+}

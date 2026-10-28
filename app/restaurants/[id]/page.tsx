@@ -2,14 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, Clock, Star, Phone, Globe } from "lucide-react";
 import {
-  getMenuItems,
-  getPopularDishes,
-  getReviews,
-  getPriceRows,
-  getDishPriceComparisons,
   getSimilarRestaurants,
   getRestaurants,
 } from "@/lib/data";
+import {
+  getMenuItemsDb,
+  getReviewsDb,
+  getPriceRowsDb,
+  getPriceComparisonsDb,
+} from "@/lib/db/restaurants";
 import { getRestaurantByIdOrSlug } from "@/services/places-provider";
 import { findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
 import { RestaurantGallery } from "@/components/restaurant-gallery";
@@ -32,11 +33,11 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
   const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));
   if (!restaurant) notFound();
 
-  const menu = getMenuItems(restaurant.id);
-  const popularDishes = getPopularDishes(restaurant.id);
-  const restaurantReviews = getReviews(restaurant.id);
-  const priceRows = getPriceRows(restaurant.id);
-  const dishComparisons = getDishPriceComparisons(restaurant.id);
+  const menu = await getMenuItemsDb(restaurant.id);
+  const popularDishes = menu.filter((m) => m.popular).length > 0 ? menu.filter((m) => m.popular) : menu.slice(0, 3);
+  const restaurantReviews = await getReviewsDb(restaurant.id);
+  const priceRows = await getPriceRowsDb(restaurant.id);
+  const dishComparisons = await getPriceComparisonsDb(restaurant.id);
   const rawSimilar = getSimilarRestaurants(restaurant.id, 4);
   const similar =
     rawSimilar.length > 0
