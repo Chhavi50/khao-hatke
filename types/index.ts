@@ -74,6 +74,28 @@ export interface Restaurant {
   googlePlaceId?: string;
   photoAttributions?: PhotoAttribution[];
   businessStatus?: string;
+  // Admin & Publishing metadata
+  published?: boolean;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  locality?: string;
+  state?: string;
+  postalCode?: string;
+  contactPhone?: string;
+  directionsUrl?: string;
+  dietary?: {
+    isVeg?: boolean;
+    isVegan?: boolean;
+    jainFriendly?: boolean;
+    halal?: boolean;
+  };
+  serviceModes?: {
+    dineIn?: boolean;
+    takeaway?: boolean;
+    delivery?: boolean;
+  };
+  weeklyHours?: Record<string, { open: string; close: string; closed?: boolean }>;
 }
 
 export type MenuCategory =
