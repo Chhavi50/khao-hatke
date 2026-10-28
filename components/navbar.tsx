@@ -12,6 +12,7 @@ const NAV_LINKS = [
   { label: "Deals", href: "/deals" },
   { label: "Favorites", href: "/favorites" },
   { label: "Compare", href: "/compare" },
+  { label: "Admin", href: "/admin" },
 ];
 
 export function Navbar() {
@@ -59,30 +60,41 @@ export function Navbar() {
   }
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-40 border-b border-white/[0.08] bg-[#0C0A09]/85 backdrop-blur-xl">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-50 w-full border-b border-white/[0.08] bg-[#0E0B08]/85 backdrop-blur-xl transition-all duration-300"
+    >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        {/* Brand */}
-        <Link href="/" onClick={handleNavClick} className="group flex items-center gap-2.5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-lg shadow-[0_0_15px_rgba(249,115,22,0.4)] transition-transform duration-300 group-hover:scale-105">
+        {/* Brand Logo */}
+        <Link
+          href="/"
+          onClick={handleNavClick}
+          className="group flex items-center gap-2.5 transition-transform active:scale-95"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-chili via-orange-600 to-amber-500 shadow-glow-orange text-lg">
             🍛
           </span>
           <div className="flex flex-col">
-            <span className="font-display text-lg font-bold tracking-tight text-white group-hover:text-orange-400 transition-colors">
+            <span className="font-display text-xl font-black tracking-tight text-white transition-colors group-hover:text-amber-400">
               Khao Hatke
             </span>
-            <span className="text-[10px] font-medium tracking-wider text-orange-400/90 uppercase -mt-1 hidden sm:block">
-              Price Comparison
+            <span className="text-[10px] font-medium tracking-wide text-stone-400">
+              Smart Food Discovery
             </span>
           </div>
         </Link>
 
-        {/* Desktop Navigation */}
+        {/* Desktop Navigation Links */}
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.label}
               href={link.href}
-              className="rounded-full px-4 py-2 text-sm font-medium text-stone-300 transition-all hover:bg-white/[0.06] hover:text-white active:scale-95"
+              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-all active:scale-95 ${
+                link.label === "Admin"
+                  ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 font-semibold border border-amber-500/20"
+                  : "text-stone-300 hover:bg-white/[0.06] hover:text-white"
+              }`}
             >
               {link.label}
             </Link>
@@ -167,7 +179,7 @@ export function Navbar() {
             </div>
             <button
               type="submit"
-              className="flex h-9 items-center justify-center rounded-full bg-gradient-to-r from-orange-500 to-amber-600 px-4 text-xs font-semibold text-white shadow-[0_0_15px_rgba(249,115,22,0.35)] transition-colors hover:brightness-110"
+              className="rounded-full bg-chili px-4 py-2 text-xs font-bold text-white shadow-glow-orange"
             >
               Search
             </button>
@@ -189,7 +201,7 @@ export function Navbar() {
                 onClick={handleNavClick}
                 className="flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium text-stone-200 transition-colors hover:bg-white/[0.06] hover:text-white"
               >
-                <span>{link.label}</span>
+                <span className={link.label === "Admin" ? "text-amber-400 font-semibold" : ""}>{link.label}</span>
                 <ArrowRight className="h-4 w-4 text-stone-500" />
               </Link>
             ))}

@@ -12,6 +12,7 @@ import {
   getPriceComparisonsDb,
 } from "@/lib/db/restaurants";
 import { getRestaurantByIdOrSlug } from "@/services/places-provider";
+import { findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
 import { RestaurantGallery } from "@/components/restaurant-gallery";
 import { RestaurantActions } from "@/components/restaurant-actions";
 import { MenuItemCard } from "@/components/menu-item-card";
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 const MENU_ORDER: MenuCategory[] = ["Starters", "Main Course", "Pizza", "Burgers", "Beverages", "Desserts"];
 
 export default async function RestaurantDetailPage({ params }: { params: { id: string } }) {
-  const restaurant = await getRestaurantByIdOrSlug(params.id);
+  const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));
   if (!restaurant) notFound();
 
   const menu = await getMenuItemsDb(restaurant.id);
