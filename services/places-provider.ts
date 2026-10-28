@@ -6,6 +6,7 @@ import type {
   RestaurantCategory,
 } from "@/types";
 import { restaurants as demoRestaurants, menuItems as demoMenuItems } from "@/data/restaurants";
+import { getPublishedRestaurants, getRestaurantByIdOrSlugDb } from "@/lib/db/restaurants";
 
 interface GooglePlacePhoto {
   name: string;
@@ -353,9 +354,10 @@ export async function searchRestaurantsWithProvider(options: SearchOptions = {})
   const { query = "", city = "Chandigarh", category, limit = 20 } = options;
   const apiKey = process.env.GOOGLE_PLACES_API_KEY?.trim();
 
-  // If no API key configured, use curated demo data with clear demo labels
+  // If no API key configured, use database published restaurants (falling back to curated demo data)
   if (!apiKey) {
-    let filtered = demoRestaurants;
+    const dbRestaurants = await getPublishedRestaurants();
+    let filtered = dbRestaurants.length > 0 ? dbRestaurants : demoRestaurants;
 
     if (city) {
       const cityLower = city.toLowerCase();
@@ -567,7 +569,11 @@ export async function getPlaceDetailsById(placeId: string, city = "Chandigarh"):
 }
 
 export async function getRestaurantByIdOrSlug(idOrSlug: string): Promise<Restaurant | undefined> {
-  // First check static/demo restaurants
+  // First check database (Supabase)
+  const dbMatch = await getRestaurantByIdOrSlugDb(idOrSlug);
+  if (dbMatch) return dbMatch;
+
+  // Second check static/demo restaurants
   const demoMatch = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
   if (demoMatch) return demoMatch;
 

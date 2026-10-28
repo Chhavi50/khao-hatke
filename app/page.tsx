@@ -3,7 +3,8 @@ import Image from "next/image";
 import { SearchBar } from "@/components/search-bar";
 import { CategoryCard } from "@/components/category-card";
 import { RestaurantCard } from "@/components/restaurant-card";
-import { restaurants } from "@/data/restaurants";
+import { restaurants as demoRestaurants } from "@/data/restaurants";
+import { getPublishedRestaurants } from "@/lib/db/restaurants";
 import { ArrowRight, Flame, Sparkles, TrendingDown, CheckCircle2, ChevronRight, Scale } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 
@@ -86,7 +87,10 @@ const HOW_IT_WORKS = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const dbRestaurants = await getPublishedRestaurants();
+  const restaurants = dbRestaurants.length > 0 ? dbRestaurants : demoRestaurants;
+
   const deals = [...restaurants].sort((a, b) => {
     const savingsA =
       a.listedPrice !== null && a.bestPrice !== null && a.listedPrice > a.bestPrice
@@ -100,7 +104,7 @@ export default function HomePage() {
   });
 
   const popular = [...restaurants].sort((a, b) => b.reviewCount - a.reviewCount);
-  const featuredDealRestaurant = restaurants.find((r) => r.id === "r3") || restaurants[0]; // Slice Theory
+  const featuredDealRestaurant = restaurants.find((r) => r.id === "r3") || restaurants[0];
 
   return (
     <div className="relative pb-24 md:pb-16 overflow-hidden">
