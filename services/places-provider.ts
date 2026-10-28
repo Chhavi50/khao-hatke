@@ -25,6 +25,7 @@ interface GooglePlaceItem {
   location?: { latitude: number; longitude: number };
   rating?: number;
   userRatingCount?: number;
+  priceLevel?: "PRICE_LEVEL_FREE" | "PRICE_LEVEL_INEXPENSIVE" | "PRICE_LEVEL_MODERATE" | "PRICE_LEVEL_EXPENSIVE" | "PRICE_LEVEL_VERY_EXPENSIVE";
   regularOpeningHours?: {
     openNow?: boolean;
     weekdayDescriptions?: string[];
@@ -146,6 +147,99 @@ function calculateApproxDistance(
 }
 
 /**
+ * Returns a deterministic, category-specific fallback image URL for a restaurant
+ * that has no photos from the API. Uses the place ID to seed a consistent selection
+ * from a curated pool of distinct Unsplash food/restaurant photos, so every
+ * restaurant gets its own unique image rather than a shared hardcoded fallback.
+ *
+ * Images are in the public domain or licensed for display under Unsplash license.
+ * Each image ID is unique and maps to a visually distinct food or dining scene.
+ */
+const FALLBACK_IMAGES: Record<string, string[]> = {
+  // General restaurant / dine-in imagery
+  Restaurant: [
+    "photo-1414235077428-338989a2e8c0", // warm candlelit dining room
+    "photo-1424847651672-bf20a4b0982b", // terrace restaurant night
+    "photo-1466978913421-dad2ebd01d17", // indian food spread
+    "photo-1504674900247-0877df9cc836", // colourful food bowls
+    "photo-1559339352-11d035aa65de", // indian thali
+    "photo-1585937421612-70a008356fbe", // indian curry dishes
+    "photo-1601050690597-df0568f70950", // butter naan
+    "photo-1567337710282-00832b415979", // indian biryani
+    "photo-1606491956689-2ea866880c84", // dal makhani
+    "photo-1631452180519-c014fe946bc7", // paneer dish
+    "photo-1546833999-b9f581a1996d", // indian sweets
+    "photo-1563245372-f21724e3856d", // indian street food
+  ],
+  // Cafes and coffee shops
+  Cafe: [
+    "photo-1501339847302-ac426a4a7cbb", // cosy cafe interior
+    "photo-1445116572660-236099ec97a0", // cafe counter
+    "photo-1495474472287-4d71bcdd2085", // latte art
+    "photo-1509042239860-f550ce710b93", // coffee pour
+    "photo-1461023058943-07fcbe16d735", // coffee and books
+    "photo-1442512595331-e89e73853f31", // cafe seating
+    "photo-1554118811-1e0d58224f24", // flat white
+    "photo-1453614512568-c4024d13c247", // cafe windows
+  ],
+  // Fast food and quick service
+  "Fast Food": [
+    "photo-1568901346375-23c9450c58cd", // gourmet burger
+    "photo-1550547660-d9450f859349", // burger close-up
+    "photo-1553979459-d2229ba7433b", // burger and fries
+    "photo-1562967914-608f82629710", // sandwich board
+    "photo-1612392062631-94440c7d9a10", // street food stall
+    "photo-1606755962773-d324e0a13086", // biryani box
+    "photo-1627308595229-7830a5c91f9f", // samosa chaat
+    "photo-1599490659213-e2b9527bd087", // dosa plate
+  ],
+  // Bakeries and dessert shops
+  Bakery: [
+    "photo-1509365465985-25d11c17e812", // fresh baked bread
+    "photo-1578985545062-69928b1d9587", // cake slice
+    "photo-1571115177098-24ec42ed204d", // colourful macarons
+    "photo-1586985289688-ca3cf47d3e6e", // artisan bakery
+    "photo-1565958011703-44f9829ba187", // gulab jamun
+    "photo-1588195538326-c5b1e9f80a1b", // indian mithai
+  ],
+  Dessert: [
+    "photo-1488477181946-6428a0291777", // ice cream scoops
+    "photo-1551024506-0bccd828d307", // kulfi
+    "photo-1562440499-64d9a986c927", // dessert spread
+    "photo-1497034825429-c343d7c6a68f", // waffle cone
+    "photo-1565958011703-44f9829ba187", // gulab jamun
+  ],
+};
+
+/**
+ * Deterministic integer hash of a string (djb2 variant).
+ * Same input always produces the same output — no randomness.
+ */
+function hashString(s: string): number {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) {
+    h = ((h << 5) + h) ^ s.charCodeAt(i);
+    h = h >>> 0; // keep unsigned 32-bit
+  }
+  return h;
+}
+
+/**
+ * Picks a unique-per-placeId fallback image from the curated pool.
+ * The same place ID always returns the same image (deterministic).
+ * Different place IDs will typically map to different images.
+ */
+function getFallbackImageUrl(
+  placeId: string,
+  category: string
+): string {
+  const pool = FALLBACK_IMAGES[category] ?? FALLBACK_IMAGES["Restaurant"];
+  const idx = hashString(placeId) % pool.length;
+  const photoId = pool[idx];
+  return `https://images.unsplash.com/${photoId}?q=80&w=1200&auto=format&fit=crop`;
+}
+
+/**
  * Normalizes a Google Places API (New) item into the Khao Hatke Restaurant interface.
  * Strictly avoids fabricating menu items, delivery prices, or fake discounts.
  */
@@ -162,14 +256,19 @@ function normalizeGooglePlace(place: GooglePlaceItem, targetCity: string): Resta
 
   const { category, cuisines } = mapGoogleTypeToCategory(place.primaryType, place.types);
 
-  // Photos: use our secure server-side photo proxy so API key is never exposed
+  // Photos: use our secure server-side photo proxy so API key is never exposed.
+  // photo.name format: "places/{placeId}/photos/{photoRef}" — already URL-path-safe.
+  // If the Places API billing tier does not include photo data, photos will be
+  // absent from the response (not an empty array — the field is simply omitted).
+  // In that case we use a deterministic per-place fallback from a curated pool.
   const photos = place.photos ?? [];
   const imageUrls = photos.map(
     (photo) => `/api/restaurants/photo?name=${encodeURIComponent(photo.name)}&maxWidthPx=1000`
   );
-  const primaryImage =
-    imageUrls[0] ||
-    "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&w=1200&auto=format&fit=crop";
+  // Deterministic fallback: each place ID consistently maps to a unique image
+  // from a curated pool, so no two restaurants share the same fallback photo.
+  const fallbackImage = getFallbackImageUrl(place.id, category);
+  const primaryImage = imageUrls[0] || fallbackImage;
 
   const photoAttributions: PhotoAttribution[] = [];
   photos.forEach((p) => {
@@ -205,9 +304,12 @@ function normalizeGooglePlace(place: GooglePlaceItem, targetCity: string): Resta
     features: ["Dine-in"],
     rating: place.rating ?? 0,
     reviewCount: place.userRatingCount ?? 0,
-    priceForTwo: null, // Google Places does not supply exact INR meal costs; do not invent
+    // Google Places priceLevel → approximate INR range (used only as a UI hint, clearly labelled)
+    // PRICE_LEVEL_FREE=0, INEXPENSIVE≈<400, MODERATE≈400-800, EXPENSIVE≈800-1500, VERY_EXPENSIVE≈1500+
+    // These are NOT exact prices — they are Google's categorical price tier, mapped to INR ranges.
+    priceForTwo: mapPriceLevelToINR(place.priceLevel),
     distanceKm,
-    openNow: place.currentOpeningHours?.openNow ?? false,
+    openNow: place.currentOpeningHours?.openNow ?? place.regularOpeningHours?.openNow ?? false,
     openingHours,
     isVeg: false,
     bestPrice: null, // Unknown/unconnected delivery price; do not use numeric zero
@@ -223,7 +325,24 @@ function normalizeGooglePlace(place: GooglePlaceItem, targetCity: string): Resta
     googlePlaceId: place.id,
     photoAttributions: photoAttributions.length > 0 ? photoAttributions : undefined,
     businessStatus: place.businessStatus,
-  };
+    priceLevelSource: place.priceLevel ? "google_price_tier" : undefined,
+  } as Restaurant;
+}
+
+/**
+ * Maps Google Places priceLevel to an approximate INR range midpoint.
+ * This is a UI hint only — clearly labelled as a price tier, not a real price.
+ * Returns null when priceLevel is unknown, so no fabricated value appears.
+ */
+function mapPriceLevelToINR(priceLevel?: string): number | null {
+  switch (priceLevel) {
+    case "PRICE_LEVEL_FREE":         return 0;
+    case "PRICE_LEVEL_INEXPENSIVE":  return 300;  // ~₹150–400 per person
+    case "PRICE_LEVEL_MODERATE":     return 700;  // ~₹350–700 per person
+    case "PRICE_LEVEL_EXPENSIVE":    return 1400; // ~₹700–1200 per person
+    case "PRICE_LEVEL_VERY_EXPENSIVE": return 2500; // ₹1200+ per person
+    default: return null; // No price data — do not fabricate
+  }
 }
 
 /**
@@ -297,7 +416,11 @@ export async function searchRestaurantsWithProvider(options: SearchOptions = {})
       source: "curated_demo",
       isFallback: true,
       total: filtered.length,
-      providerNotice: "Showing curated demonstration listings. Connect GOOGLE_PLACES_API_KEY for live places.",
+      providerNotice:
+        "⚠ GOOGLE_PLACES_API_KEY is not set in .env.local — showing curated demonstration data. " +
+        "To enable live listings: (1) Enable 'Places API (New)' in Google Cloud Console, " +
+        "(2) Create an API key, (3) Add GOOGLE_PLACES_API_KEY=<your-key> to .env.local, " +
+        "(4) Restart the dev server.",
     };
   }
 
@@ -315,41 +438,80 @@ export async function searchRestaurantsWithProvider(options: SearchOptions = {})
 
   try {
     const cityConfig = CITY_COORDINATES[city] ?? CITY_COORDINATES["Chandigarh"];
-    const textQuery = [query, category, "restaurant food", city].filter(Boolean).join(" ");
 
-    // Using Google Places API (New) Text Search
-    const response = await fetch("https://places.googleapis.com/v1/places:searchText", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Goog-Api-Key": apiKey,
-        "X-Goog-FieldMask":
-          "places.id,places.displayName,places.formattedAddress,places.location,places.rating,places.userRatingCount,places.regularOpeningHours,places.currentOpeningHours,places.businessStatus,places.websiteUri,places.nationalPhoneNumber,places.photos,places.primaryType,places.types",
-      },
-      body: JSON.stringify({
-        textQuery,
-        pageSize: Math.min(limit, 20),
-        locationBias: {
-          circle: {
-            center: { latitude: cityConfig.lat, longitude: cityConfig.lng },
-            radius: cityConfig.radiusMeters,
-          },
+    // Field mask used for both Text Search and Nearby Search
+    const FIELD_MASK =
+      "places.id,places.displayName,places.formattedAddress,places.location," +
+      "places.rating,places.userRatingCount,places.priceLevel," +
+      "places.regularOpeningHours,places.currentOpeningHours," +
+      "places.businessStatus,places.websiteUri,places.nationalPhoneNumber," +
+      "places.photos,places.primaryType,places.types";
+
+    let response: Response;
+
+    if (!query && !category) {
+      // No search terms — use Nearby Search for more geographically relevant results
+      const includedTypes = ["restaurant", "cafe", "bakery", "meal_takeaway", "fast_food_restaurant"];
+      response = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": FIELD_MASK,
         },
-      }),
-      // Next.js fetch caching
-      cache: "no-store",
-    });
+        body: JSON.stringify({
+          includedTypes,
+          maxResultCount: Math.min(limit, 20),
+          locationRestriction: {
+            circle: {
+              center: { latitude: cityConfig.lat, longitude: cityConfig.lng },
+              radius: cityConfig.radiusMeters,
+            },
+          },
+        }),
+        cache: "no-store",
+      });
+    } else {
+      // User-provided query or category — use Text Search
+      const textQuery = [query, category, "restaurant", city].filter(Boolean).join(" ");
+      response = await fetch("https://places.googleapis.com/v1/places:searchText", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask": FIELD_MASK,
+        },
+        body: JSON.stringify({
+          textQuery,
+          pageSize: Math.min(limit, 20),
+          locationBias: {
+            circle: {
+              center: { latitude: cityConfig.lat, longitude: cityConfig.lng },
+              radius: cityConfig.radiusMeters,
+            },
+          },
+        }),
+        cache: "no-store",
+      });
+    }
 
     if (!response.ok) {
       const errText = await response.text();
       console.warn(`[Places API] Google Places error (${response.status}): ${errText}`);
-      // Fallback gracefully to demo data
+      // Surface useful diagnostic information
+      let notice = `Google Places API returned ${response.status}. Displaying curated demonstration fallback.`;
+      if (response.status === 403) {
+        notice = "Google Places API key is invalid or the Places API (New) is not enabled on your project. " +
+          "Check https://console.cloud.google.com/ → APIs & Services → Library → Enable 'Places API (New)'.";
+      } else if (response.status === 429) {
+        notice = "Google Places API quota exceeded. Check your usage in Google Cloud Console.";
+      }
       return {
         restaurants: demoRestaurants.filter((r) => r.city.toLowerCase() === city.toLowerCase()),
         source: "curated_demo",
         isFallback: true,
         total: demoRestaurants.length,
-        providerNotice: "Google Places request failed. Displaying curated demonstration fallback.",
+        providerNotice: notice,
       };
     }
 

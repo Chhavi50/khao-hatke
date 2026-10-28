@@ -21,6 +21,10 @@ import { DataSourceBadge } from "@/components/data-source-badge";
 import { priceTier } from "@/lib/utils";
 import type { MenuCategory } from "@/types";
 
+// Force dynamic rendering: Google Place IDs (gp_*) are resolved at request time
+// and cannot be statically pre-generated at build. Demo restaurant slugs still work normally.
+export const dynamic = "force-dynamic";
+
 const MENU_ORDER: MenuCategory[] = ["Starters", "Main Course", "Pizza", "Burgers", "Beverages", "Desserts"];
 
 export default async function RestaurantDetailPage({ params }: { params: { id: string } }) {
@@ -172,7 +176,15 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
       <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
           { label: "Rating", value: restaurant.rating > 0 ? `⭐ ${restaurant.rating.toFixed(1)}` : "Unrated" },
-          { label: "Price", value: priceTier(restaurant.priceForTwo) },
+          {
+            label: "Price",
+            value: priceTier(restaurant.priceForTwo),
+            note:
+              // Clarify when priceForTwo is a Google tier estimate vs. exact known price
+              restaurant.listingSource === "google_places" && restaurant.priceForTwo !== null
+                ? "price tier"
+                : undefined,
+          },
           { label: "Cuisine", value: restaurant.cuisines.join(" • ") },
           {
             label: "Distance",
@@ -186,9 +198,26 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
           <div key={block.label} className="glass-card rounded-2xl border border-white/10 bg-[#16120E]/80 p-3.5 text-center backdrop-blur-md shadow-sm">
             <p className="text-[10px] font-bold uppercase tracking-wider text-ink-soft">{block.label}</p>
             <p className="mt-1 truncate text-sm font-bold text-ink">{block.value}</p>
+            {"note" in block && block.note && (
+              <p className="text-[9px] text-ink-soft/60 mt-0.5">{block.note}</p>
+            )}
           </div>
         ))}
       </div>
+
+      {/* Google Maps link (when we have a verified Place ID from Google) */}
+      {restaurant.googlePlaceId && (
+        <div className="mt-3">
+          <a
+            href={`https://www.google.com/maps/place/?q=place_id:${restaurant.googlePlaceId}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-400 hover:text-sky-300 hover:underline"
+          >
+            <span>📍</span> View on Google Maps ↗
+          </a>
+        </div>
+      )}
 
       {/* About */}
       <section className="mt-10">
