@@ -35,14 +35,14 @@ async function runSeed() {
   const isDryRun = process.argv.includes('--dry-run');
 
   console.log('----------------------------------------------------');
-  console.log(`🍛 Khao Hatke — MongoDB Atlas Restaurant Seed Script`);
+  console.log(`🍛 Khao Hatke — MongoDB Restaurant Seed Script`);
   console.log(`Mode: ${isDryRun ? '🔍 DRY RUN (Preview only - no writes)' : '🚀 LIVE WRITE'}`);
   console.log('----------------------------------------------------');
 
   loadEnvLocal();
 
   const uri = process.env.MONGODB_URI;
-  const dbName = process.env.MONGODB_DB || 'khao-hatke';
+  const dbName = process.env.MONGODB_DB || 'khao_hatke';
 
   if (!uri) {
     console.error('❌ MONGODB_URI is not set in .env.local');
@@ -76,7 +76,7 @@ async function runSeed() {
   try {
     client = new MongoClient(uri, { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000 });
     await client.connect();
-    console.log(`✅ Connected to Atlas database: "${dbName}"`);
+    console.log(`✅ Connected to database: "${dbName}"`);
   } catch (err) {
     console.error('❌ Connection error:', err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, 'mongodb+srv://***:***@'));
     process.exit(1);

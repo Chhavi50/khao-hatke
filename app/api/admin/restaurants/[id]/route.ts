@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { checkRequestAdminAuth } from "@/lib/admin-auth";
-import { getRestaurantsCollection } from "@/lib/mongodb";
-import { restaurants as demoRestaurants } from "@/data/restaurants";
+import {
+  findAdminRestaurantByIdOrSlug,
+  updateAdminRestaurant,
+  deleteAdminRestaurant,
+} from "@/lib/db-restaurants";
 import type { Restaurant } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -17,34 +21,12 @@ export async function GET(
 
   const { id } = params;
   try {
-    const collection = await getRestaurantsCollection();
-    const doc = await collection.findOne({ $or: [{ id }, { slug: id }] });
-
-    if (doc) {
-      const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-      return NextResponse.json({
-        restaurant: {
-          ...rest,
-          id: rest.id || String(_id),
-          published: rest.published ?? true,
-          active: rest.active ?? true,
-        },
-      });
+    const restaurant = await findAdminRestaurantByIdOrSlug(id);
+    if (!restaurant) {
+      return NextResponse.json({ error: "Restaurant not found." }, { status: 404 });
     }
 
-    // Check demo fallback
-    const demo = demoRestaurants.find((r) => r.id === id || r.slug === id);
-    if (demo) {
-      return NextResponse.json({
-        restaurant: {
-          ...demo,
-          published: true,
-          active: true,
-        },
-      });
-    }
-
-    return NextResponse.json({ error: "Restaurant not found." }, { status: 404 });
+    return NextResponse.json({ restaurant });
   } catch (error) {
     console.error(`[Admin GET /api/admin/restaurants/${id}] Error:`, error);
     return NextResponse.json({ error: "Failed to load restaurant." }, { status: 500 });
@@ -67,24 +49,22 @@ export async function PUT(
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
     }
 
-    const collection = await getRestaurantsCollection();
-    const existing = await collection.findOne({ $or: [{ id }, { slug: id }] });
-
+    const existing = await findAdminRestaurantByIdOrSlug(id);
     if (!existing) {
       return NextResponse.json({ error: "Restaurant not found in database to edit." }, { status: 404 });
     }
 
-    // Disallow overwriting immutable fields like id or slug
+    // Disallow overwriting immutable fields like id or slug or _id
     const {
       id: _ignoredId,
       slug: _ignoredSlug,
-      _id: _ignoredMongoId,
+      _id: _ignoredLegacyId,
       createdAt: _ignoredCreatedAt,
       ...updatableFields
     } = body;
 
     const now = new Date().toISOString();
-    const updatePayload = {
+    const updatePayload: Partial<Restaurant> = {
       ...updatableFields,
       updatedAt: now,
       lastUpdated: now.split("T")[0],
@@ -96,16 +76,30 @@ export async function PUT(
       updatePayload.phoneNumber = String(updatePayload.contactPhone).trim();
     }
 
-    await collection.updateOne(
-      { $or: [{ id }, { slug: id }] },
-      { $set: updatePayload }
-    );
+    const updated = await updateAdminRestaurant(id, updatePayload);
+    if (!updated) {
+      return NextResponse.json({ error: "Failed to save update in MongoDB." }, { status: 500 });
+    }
 
-    const updated = await collection.findOne({ $or: [{ id }, { slug: id }] });
+    // Revalidate affected pages
+    try {
+      revalidatePath("/");
+      revalidatePath("/restaurants");
+      revalidatePath("/admin/restaurants");
+      revalidatePath("/admin");
+      if (updated.slug) revalidatePath(`/restaurants/${updated.slug}`);
+      if (updated.id) revalidatePath(`/restaurants/${updated.id}`);
+    } catch (revalErr) {
+      console.warn("[Revalidate Warning]:", revalErr);
+    }
+
     return NextResponse.json({ success: true, restaurant: updated });
   } catch (error) {
     console.error(`[Admin PUT /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to update restaurant." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to update restaurant in MongoDB." },
+      { status: 500 }
+    );
   }
 }
 
@@ -125,9 +119,7 @@ export async function PATCH(
       return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
     }
 
-    const collection = await getRestaurantsCollection();
-    const existing = await collection.findOne({ $or: [{ id }, { slug: id }] });
-
+    const existing = await findAdminRestaurantByIdOrSlug(id);
     if (!existing) {
       return NextResponse.json({ error: "Restaurant not found." }, { status: 404 });
     }
@@ -139,15 +131,25 @@ export async function PATCH(
     if (body.published !== undefined) updates.published = Boolean(body.published);
     if (body.active !== undefined) updates.active = Boolean(body.active);
 
-    await collection.updateOne(
-      { $or: [{ id }, { slug: id }] },
-      { $set: updates }
-    );
+    const updated = await updateAdminRestaurant(id, updates);
 
-    return NextResponse.json({ success: true, updates });
+    try {
+      revalidatePath("/");
+      revalidatePath("/restaurants");
+      revalidatePath("/admin/restaurants");
+      revalidatePath("/admin");
+      if (existing.slug) revalidatePath(`/restaurants/${existing.slug}`);
+    } catch (revalErr) {
+      console.warn("[Revalidate Warning]:", revalErr);
+    }
+
+    return NextResponse.json({ success: true, updates: updated });
   } catch (error) {
     console.error(`[Admin PATCH /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to toggle restaurant status." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to toggle restaurant status in MongoDB." },
+      { status: 500 }
+    );
   }
 }
 
@@ -162,16 +164,27 @@ export async function DELETE(
 
   const { id } = params;
   try {
-    const collection = await getRestaurantsCollection();
-    const result = await collection.deleteOne({ $or: [{ id }, { slug: id }] });
-
-    if (result.deletedCount === 0) {
+    const success = await deleteAdminRestaurant(id);
+    if (!success) {
       return NextResponse.json({ error: "Restaurant not found or already deleted." }, { status: 404 });
+    }
+
+    try {
+      revalidatePath("/");
+      revalidatePath("/restaurants");
+      revalidatePath("/admin/restaurants");
+      revalidatePath("/admin");
+      revalidatePath(`/restaurants/${id}`);
+    } catch (revalErr) {
+      console.warn("[Revalidate Warning]:", revalErr);
     }
 
     return NextResponse.json({ success: true, message: "Restaurant removed successfully." });
   } catch (error) {
     console.error(`[Admin DELETE /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to delete restaurant." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to delete restaurant from MongoDB." },
+      { status: 500 }
+    );
   }
 }

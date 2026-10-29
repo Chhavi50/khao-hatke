@@ -12,7 +12,7 @@ import { NearbyLocationBar } from "@/components/nearby-location-bar";
 import { DataSourceBadge } from "@/components/data-source-badge";
 import { getRestaurants, registerDynamicRestaurants } from "@/lib/data";
 import { calculateHaversineDistance } from "@/lib/utils";
-import { CITY_COORDINATES } from "@/services/places-provider";
+import { CITY_COORDINATES } from "@/data/cities";
 import {
   filterRestaurants,
   searchRestaurants,
