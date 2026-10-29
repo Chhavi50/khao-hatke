@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { checkRequestAdminAuth } from "@/lib/admin-auth";
 import {
   findAdminRestaurantByIdOrSlug,
@@ -53,7 +54,7 @@ export async function PUT(
       return NextResponse.json({ error: "Restaurant not found in database to edit." }, { status: 404 });
     }
 
-    // Disallow overwriting immutable fields like id or slug
+    // Disallow overwriting immutable fields like id or slug or _id
     const {
       id: _ignoredId,
       slug: _ignoredSlug,
@@ -79,7 +80,10 @@ export async function PUT(
     return NextResponse.json({ success: true, restaurant: updated });
   } catch (error) {
     console.error(`[Admin PUT /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to update restaurant." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to update restaurant in MongoDB." },
+      { status: 500 }
+    );
   }
 }
 
@@ -115,7 +119,10 @@ export async function PATCH(
     return NextResponse.json({ success: true, updates: updated });
   } catch (error) {
     console.error(`[Admin PATCH /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to toggle restaurant status." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to toggle restaurant status in MongoDB." },
+      { status: 500 }
+    );
   }
 }
 
@@ -135,9 +142,22 @@ export async function DELETE(
       return NextResponse.json({ error: "Restaurant not found or already deleted." }, { status: 404 });
     }
 
+    try {
+      revalidatePath("/");
+      revalidatePath("/restaurants");
+      revalidatePath("/admin/restaurants");
+      revalidatePath("/admin");
+      revalidatePath(`/restaurants/${id}`);
+    } catch (revalErr) {
+      console.warn("[Revalidate Warning]:", revalErr);
+    }
+
     return NextResponse.json({ success: true, message: "Restaurant removed successfully." });
   } catch (error) {
     console.error(`[Admin DELETE /api/admin/restaurants/${id}] Error:`, error);
-    return NextResponse.json({ error: "Failed to delete restaurant." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to delete restaurant from MongoDB." },
+      { status: 500 }
+    );
   }
 }

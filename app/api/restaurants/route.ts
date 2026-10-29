@@ -44,7 +44,8 @@ export async function GET(request: NextRequest) {
     }
 
     const query = searchParams.get("q") || "";
-    const city = searchParams.get("city") || "Chandigarh";
+    const rawCity = searchParams.get("city");
+    const city = rawCity && rawCity.toLowerCase() !== "all" ? rawCity : "";
     const category = searchParams.get("category") || undefined;
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? Math.min(Math.max(parseInt(limitParam, 10) || 20, 1), 50) : 20;
@@ -78,7 +79,7 @@ export async function GET(request: NextRequest) {
     // Fall back to external provider (Google Places API or Curated Demo Data)
     const result = await searchRestaurantsWithProvider({
       query,
-      city,
+      city: city || "Chandigarh",
       category,
       limit,
     });

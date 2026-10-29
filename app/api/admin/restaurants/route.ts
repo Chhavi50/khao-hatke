@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { checkRequestAdminAuth } from "@/lib/admin-auth";
 import {
   getAllAdminRestaurants,
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
       filtered = filtered.filter((r) => !r.active);
     }
 
-    // Compute stats
+    // Compute stats across all restaurants
     const stats = {
       total: allRestaurants.length,
       published: allRestaurants.filter((r) => r.published && r.active).length,
@@ -209,9 +210,12 @@ export async function POST(request: NextRequest) {
 
     await createAdminRestaurant(newRestaurant);
 
-    return NextResponse.json({ success: true, restaurant: newRestaurant }, { status: 201 });
+    return NextResponse.json({ success: true, restaurant: saved }, { status: 201 });
   } catch (error) {
     console.error("[Admin POST /api/admin/restaurants] Error:", error);
-    return NextResponse.json({ error: "Failed to create restaurant." }, { status: 500 });
+    return NextResponse.json(
+      { error: (error as Error).message || "Failed to create restaurant in MongoDB." },
+      { status: 500 }
+    );
   }
 }

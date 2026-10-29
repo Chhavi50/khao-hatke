@@ -2,6 +2,12 @@ import { getPublicSupabaseClient } from "@/lib/supabase/public";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import {
+  findPublishedRestaurants,
+  findPublishedRestaurantByIdOrSlug,
+  getAllAdminRestaurants,
+} from "@/lib/db-restaurants";
+import { isMongoConfigured } from "@/lib/mongodb";
+import {
   restaurants as demoRestaurants,
   menuItems as demoMenuItems,
   priceRowsByRestaurant,
@@ -48,11 +54,66 @@ export function generateSlug(name: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
+function mapRestaurantToDbRestaurant(r: Restaurant, index: number): DbRestaurant {
+  return {
+    id: r.id,
+    slug: r.slug,
+    name: r.name,
+    short_description: r.description,
+    full_description: r.description,
+    address: r.address,
+    city: r.city,
+    locality: r.locality || r.address.split(",")[0] || null,
+    state: r.state || "Punjab / Chandigarh",
+    postal_code: r.postalCode || null,
+    latitude: r.coordinates?.lat || null,
+    longitude: r.coordinates?.lng || null,
+    category: r.category,
+    cuisines: r.cuisines,
+    tags: r.tags,
+    features: r.features,
+    price_range: r.priceForTwo,
+    average_rating: r.rating,
+    review_count: r.reviewCount,
+    opening_hours: r.openingHours,
+    phone: r.phoneNumber || r.contactPhone || null,
+    website: r.websiteUri || null,
+    primary_image: r.image,
+    gallery_images: r.images,
+    is_veg: r.isVeg,
+    best_price: r.bestPrice,
+    listed_price: r.listedPrice,
+    offer_text: r.offer || null,
+    featured: index < 3,
+    status: (r.published === false ? "draft" : (!r.active ? "archived" : "published")) as "published" | "draft" | "archived",
+    source_type: (r.listingSource === "google_places" ? "google_places" : "curated") as "curated" | "google_places",
+    google_place_id: r.googlePlaceId || null,
+    created_at: r.createdAt || new Date().toISOString(),
+    updated_at: r.updatedAt || new Date().toISOString(),
+  };
+}
+
 /**
  * Fetches published restaurants for public consumption.
- * Priority: Supabase Database (if configured and populated) -> fallback to curated demo list.
+ * Priority: MongoDB Database -> Supabase Database -> fallback to curated demo list.
  */
 export async function getPublishedRestaurants(options: RestaurantQueryOptions = {}): Promise<Restaurant[]> {
+  if (isMongoConfigured()) {
+    try {
+      const mongoResults = await findPublishedRestaurants({
+        city: options.city,
+        category: options.category,
+        query: options.query,
+        limit: options.limit,
+      });
+      if (mongoResults.length > 0) {
+        return mongoResults;
+      }
+    } catch (err) {
+      console.warn("[getPublishedRestaurants] MongoDB query failed, trying fallback:", err);
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -107,6 +168,17 @@ export async function getPublishedRestaurants(options: RestaurantQueryOptions = 
  * Fetches all restaurants for the admin panel (including drafts, archived).
  */
 export async function getAllRestaurantsForAdmin(): Promise<DbRestaurant[]> {
+  if (isMongoConfigured()) {
+    try {
+      const all = await getAllAdminRestaurants();
+      if (all.length > 0) {
+        return all.map(mapRestaurantToDbRestaurant);
+      }
+    } catch (err) {
+      console.warn("[getAllRestaurantsForAdmin] MongoDB query failed:", err);
+    }
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createAdminClient() || getPublicSupabaseClient();
     if (supabase) {
@@ -122,49 +194,23 @@ export async function getAllRestaurantsForAdmin(): Promise<DbRestaurant[]> {
   }
 
   // Fallback demo data converted to DbRestaurant format for admin inspection
-  return demoRestaurants.map((r, i) => ({
-    id: r.id,
-    slug: r.slug,
-    name: r.name,
-    short_description: r.description,
-    full_description: r.description,
-    address: r.address,
-    city: r.city,
-    locality: r.address.split(",")[0] || null,
-    state: "Punjab / Chandigarh",
-    postal_code: null,
-    latitude: r.coordinates?.lat || null,
-    longitude: r.coordinates?.lng || null,
-    category: r.category,
-    cuisines: r.cuisines,
-    tags: r.tags,
-    features: r.features,
-    price_range: r.priceForTwo,
-    average_rating: r.rating,
-    review_count: r.reviewCount,
-    opening_hours: r.openingHours,
-    phone: r.phoneNumber || null,
-    website: r.websiteUri || null,
-    primary_image: r.image,
-    gallery_images: r.images,
-    is_veg: r.isVeg,
-    best_price: r.bestPrice,
-    listed_price: r.listedPrice,
-    offer_text: r.offer || null,
-    featured: i < 3,
-    status: "published" as const,
-    source_type: "curated" as const,
-    google_place_id: r.googlePlaceId || null,
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  }));
+  return demoRestaurants.map(mapRestaurantToDbRestaurant);
 }
 
 /**
  * Fetches a single restaurant by ID or Slug.
- * Checks Supabase database first, then fallback to demo data.
+ * Checks MongoDB first, then Supabase, then demo fallback.
  */
 export async function getRestaurantByIdOrSlugDb(idOrSlug: string): Promise<Restaurant | undefined> {
+  if (isMongoConfigured()) {
+    try {
+      const mongoMatch = await findPublishedRestaurantByIdOrSlug(idOrSlug);
+      if (mongoMatch) return mongoMatch;
+    } catch (err) {
+      console.warn(`[getRestaurantByIdOrSlugDb] MongoDB query failed for ${idOrSlug}:`, err);
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -349,6 +395,28 @@ export async function getReviewsDb(restaurantId: string): Promise<Review[]> {
  * Admin dashboard metrics based on real database records.
  */
 export async function getAdminMetrics() {
+  if (isMongoConfigured()) {
+    try {
+      const all = await getAllAdminRestaurants();
+      const published = all.filter((r) => r.published && r.active).length;
+      const draft = all.filter((r) => !r.published).length;
+      const archived = all.filter((r) => !r.active).length;
+
+      return {
+        totalRestaurants: all.length,
+        publishedRestaurants: published,
+        draftRestaurants: draft,
+        archivedRestaurants: archived,
+        totalMenuItems: demoMenuItems.length,
+        activeDeals: demoDeals.length,
+        expiredDeals: 0,
+        isDatabaseConnected: true,
+      };
+    } catch (err) {
+      console.warn("[getAdminMetrics] MongoDB metrics query failed:", err);
+    }
+  }
+
   if (isSupabaseConfigured()) {
     const supabase = createAdminClient() || getPublicSupabaseClient();
     if (supabase) {

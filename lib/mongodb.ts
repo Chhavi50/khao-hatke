@@ -5,9 +5,6 @@ if (typeof window !== "undefined") {
   throw new Error("lib/mongodb.ts must only be used on the server.");
 }
 
-const uri = process.env.MONGODB_URI;
-const dbName = process.env.MONGODB_DB || "khao-hatke";
-
 interface MongoGlobal {
   _mongoClientPromise?: Promise<MongoClient>;
   _indexesCreated?: boolean;
@@ -17,8 +14,16 @@ const globalWithMongo = global as typeof globalThis & MongoGlobal;
 
 let clientPromise: Promise<MongoClient> | null = null;
 
+export function getMongoUri(): string {
+  return process.env.MONGODB_URI?.trim() || "";
+}
+
+export function getDbName(): string {
+  return process.env.MONGODB_DB?.trim() || "khao_hatke";
+}
+
 export function isMongoConfigured(): boolean {
-  return Boolean(process.env.MONGODB_URI && process.env.MONGODB_URI.trim().length > 0);
+  return Boolean(getMongoUri().length > 0);
 }
 
 /**
@@ -40,8 +45,9 @@ export async function withTimeout<T>(
 }
 
 export async function getMongoClient(): Promise<MongoClient> {
+  const uri = getMongoUri();
   if (!uri) {
-    throw new Error("MONGODB_URI is not defined in environment variables.");
+    throw new Error("MONGODB_URI is not defined in environment variables. Set MONGODB_URI in .env.local");
   }
 
   const clientOptions = {
@@ -54,7 +60,11 @@ export async function getMongoClient(): Promise<MongoClient> {
       const client = new MongoClient(uri, clientOptions);
       globalWithMongo._mongoClientPromise = client.connect().catch((err) => {
         delete globalWithMongo._mongoClientPromise;
-        throw err;
+        const safeMessage = err?.message
+          ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
+          : String(err);
+        console.error("[MongoDB Development Connection Error]:", safeMessage);
+        throw new Error(`MongoDB connection failed: ${safeMessage}`);
       });
     }
     return globalWithMongo._mongoClientPromise;
@@ -64,15 +74,19 @@ export async function getMongoClient(): Promise<MongoClient> {
     const client = new MongoClient(uri, clientOptions);
     clientPromise = client.connect().catch((err) => {
       clientPromise = null;
-      throw err;
+      const safeMessage = err?.message
+        ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
+        : String(err);
+      console.error("[MongoDB Connection Error]:", safeMessage);
+      throw new Error(`MongoDB connection failed: ${safeMessage}`);
     });
   }
   return clientPromise;
 }
 
 export async function getMongoDb(): Promise<Db> {
-  const client = await withTimeout(getMongoClient(), 2500, "MongoDB client connection timed out");
-  return client.db(dbName);
+  const client = await withTimeout(getMongoClient(), 5000, "MongoDB client connection timed out");
+  return client.db(getDbName());
 }
 
 export async function getRestaurantsCollection(): Promise<Collection<Restaurant>> {

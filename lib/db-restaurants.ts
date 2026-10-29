@@ -126,6 +126,9 @@ export async function findPublishedRestaurants(
   return results.slice(0, limit);
 }
 
+/**
+ * Fetches a single published restaurant by id or slug from MongoDB or fallback.
+ */
 export async function findPublishedRestaurantByIdOrSlug(
   idOrSlug: string
 ): Promise<Restaurant | null> {
@@ -164,6 +167,9 @@ export async function findPublishedRestaurantByIdOrSlug(
   return match ?? null;
 }
 
+/**
+ * Resolves multiple published restaurants by IDs or slugs.
+ */
 export async function findPublishedRestaurantsByIds(
   ids: string[]
 ): Promise<Restaurant[]> {
