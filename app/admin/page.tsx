@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
             Dashboard Overview
           </h1>
           <p className="mt-1 text-sm text-ink-soft">
-            Manage verified restaurants, publishing status, and directory listings in MongoDB Atlas.
+            Manage verified restaurants, publishing status, and directory listings.
           </p>
         </div>
 

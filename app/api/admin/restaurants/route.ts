@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkRequestAdminAuth } from "@/lib/admin-auth";
-import { getRestaurantsCollection, isMongoConfigured, withTimeout } from "@/lib/mongodb";
-import { restaurants as demoRestaurants } from "@/data/restaurants";
+import {
+  getAllAdminRestaurants,
+  createAdminRestaurant,
+} from "@/lib/db-restaurants";
 import type { Restaurant } from "@/types";
 
 export const dynamic = "force-dynamic";
@@ -28,36 +30,7 @@ export async function GET(request: NextRequest) {
     const city = (searchParams.get("city") || "").trim().toLowerCase();
     const status = searchParams.get("status") || "all"; // all | published | draft | inactive
 
-    let allRestaurants: Restaurant[] = [];
-
-    if (isMongoConfigured()) {
-      try {
-        const collection = await withTimeout(getRestaurantsCollection(), 2500);
-        const docs = await withTimeout(collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray(), 2500);
-        allRestaurants = docs.map((doc) => {
-          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-          return {
-            ...rest,
-            id: rest.id || String(_id),
-            published: rest.published ?? true,
-            active: rest.active ?? true,
-          };
-        });
-      } catch (dbErr) {
-        console.warn("[Admin API] MongoDB query error or timeout, falling back to local memory:", (dbErr as Error).message);
-        allRestaurants = demoRestaurants.map((r) => ({
-          ...r,
-          published: true,
-          active: true,
-        }));
-      }
-    } else {
-      allRestaurants = demoRestaurants.map((r) => ({
-        ...r,
-        published: true,
-        active: true,
-      }));
-    }
+    const allRestaurants: Restaurant[] = await getAllAdminRestaurants();
 
     // Filter by search query
     let filtered = allRestaurants;
@@ -157,13 +130,14 @@ export async function POST(request: NextRequest) {
     const trimmedCity = city.trim();
     const trimmedAddress = (address || "").trim();
 
-    const collection = await withTimeout(getRestaurantsCollection(), 3000);
+    const existingList = await getAllAdminRestaurants();
 
     // Check for duplicate restaurant
-    const duplicate = await collection.findOne({
-      name: { $regex: new RegExp(`^${trimmedName.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&")}$`, "i") },
-      city: { $regex: new RegExp(`^${trimmedCity}$`, "i") },
-    });
+    const duplicate = existingList.find(
+      (r) =>
+        r.name.trim().toLowerCase() === trimmedName.toLowerCase() &&
+        r.city.trim().toLowerCase() === trimmedCity.toLowerCase()
+    );
 
     if (duplicate) {
       return NextResponse.json(
@@ -177,7 +151,7 @@ export async function POST(request: NextRequest) {
     if (!baseSlug) baseSlug = "restaurant";
     let uniqueSlug = baseSlug;
     let counter = 1;
-    while (await collection.findOne({ slug: uniqueSlug })) {
+    while (existingList.some((r) => r.slug === uniqueSlug)) {
       uniqueSlug = `${baseSlug}-${counter}`;
       counter += 1;
     }
@@ -233,7 +207,7 @@ export async function POST(request: NextRequest) {
       serviceModes: serviceModes || { dineIn: true, takeaway: true, delivery: false },
     };
 
-    await collection.insertOne(newRestaurant);
+    await createAdminRestaurant(newRestaurant);
 
     return NextResponse.json({ success: true, restaurant: newRestaurant }, { status: 201 });
   } catch (error) {
