@@ -7,14 +7,14 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "db:test": "node scripts/test-db-connection.mjs",
+    "db:seed": "node scripts/seed-mongodb.mjs",
+    "db:seed:dry": "node scripts/seed-mongodb.mjs --dry-run",
     "supabase:test": "node scripts/test-supabase-connection.mjs",
     "admin:hash": "node scripts/generate-admin-hash.mjs"
   },
   "dependencies": {
-<<<<<<< HEAD
     "@supabase/ssr": "^0.12.7",
-=======
->>>>>>> b2eed18 (Connect Supabase and configure restaurant database)
     "@supabase/supabase-js": "^2.118.0",
     "@types/leaflet": "^1.9.22",
     "bcryptjs": "^3.0.3",
@@ -23,6 +23,7 @@
     "dotenv": "^18.0.9",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.400.0",
+    "mongodb": "^7.7.0",
     "next": "14.2.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

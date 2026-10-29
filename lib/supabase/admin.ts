@@ -3,8 +3,6 @@ import {
   isSupabaseAdminConfigured,
   SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY,
-  isSupabaseConfigured,
-  SUPABASE_ANON_KEY,
 } from "./config";
 
 /**
@@ -16,24 +14,14 @@ export function createAdminClient() {
     throw new Error("createAdminClient must never be called from client-side code.");
   }
 
-  if (isSupabaseAdminConfigured()) {
-    return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
+  if (!isSupabaseAdminConfigured()) {
+    return null;
   }
 
-  // If service role key is not yet set, fall back to anon key if configured
-  if (isSupabaseConfigured()) {
-    return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: {
-        autoRefreshToken: false,
-        persistSession: false,
-      },
-    });
-  }
-
-  return null;
+  return createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
 }

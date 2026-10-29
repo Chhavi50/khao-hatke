@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkRequestAdminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,30 +16,8 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Authorization check
-    if (isSupabaseConfigured()) {
-      const supabase = createServerSupabaseClient();
-      if (!supabase) {
-        return NextResponse.json({ error: "Supabase client unavailable" }, { status: 500 });
-      }
-
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (!user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-
-      if (profile?.role !== "admin") {
-        return NextResponse.json({ error: "Forbidden: Admin privileges required" }, { status: 403 });
-      }
+    if (!checkRequestAdminAuth(request).authenticated) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // 2. Parse form data
@@ -65,12 +42,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 3. Upload to Supabase Storage if configured
-    const client = createAdminClient() || createServerSupabaseClient();
+    const client = createAdminClient();
     if (!client) {
       return NextResponse.json(
         {
-          error: "Supabase is not configured yet in .env.local. You can paste an image URL directly.",
+          error: "Supabase admin credentials are not configured. Set SUPABASE_SERVICE_ROLE_KEY on the server.",
         },
         { status: 503 }
       );

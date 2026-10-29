@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isAuthenticatedAdmin } from "@/lib/admin-auth";
 import { generateSlug } from "@/lib/db/restaurants";
 import type { DbRestaurant, DbMenuItem, DbDeal, DbPriceComparison } from "@/lib/db/mappers";
 
@@ -13,36 +14,16 @@ import type { DbRestaurant, DbMenuItem, DbDeal, DbPriceComparison } from "@/lib/
  * In local development without Supabase configured, permits local demo admin preview.
  */
 async function verifyAdmin(): Promise<{ authorized: boolean; error?: string; userId?: string }> {
-  if (!isSupabaseConfigured()) {
+  if (!isSupabaseConfigured() && process.env.NODE_ENV !== "production") {
     // When Supabase is not yet connected in .env.local, allow local admin preview
     return { authorized: true, userId: "local-dev-admin" };
   }
 
-  const supabase = createServerSupabaseClient();
-  if (!supabase) {
-    return { authorized: false, error: "Database client unavailable." };
+  if (!(await isAuthenticatedAdmin())) {
+    return { authorized: false, error: "You must be signed in to perform this action." };
   }
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { authorized: false, error: "You must be logged in to perform this action." };
-  }
-
-  // Check role in profiles
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role")
-    .eq("id", user.id)
-    .single();
-
-  if (profile?.role !== "admin") {
-    return { authorized: false, error: "Access denied. Administrator privileges required." };
-  }
-
-  return { authorized: true, userId: user.id };
+  return { authorized: true, userId: "app-admin" };
 }
 
 // ----------------------------------------------------------------------------
