@@ -9,18 +9,23 @@ export interface RestaurantQueryOptions {
   limit?: number;
 }
 
-function cleanDoc(doc: Record<string, unknown>): Restaurant {
-  const { _id, ...rest } = doc;
-  return {
-    ...(rest as unknown as Restaurant),
-    id: (rest.id as string) || String(_id),
-  };
+interface RestaurantStoreGlobal {
+  _adminRestaurants?: Restaurant[];
 }
 
-/**
- * Fetches published and active restaurants from MongoDB Atlas / Local MongoDB.
- * Gracefully falls back to curated demo data if MongoDB is unreachable or unconfigured.
- */
+const storeGlobal = global as typeof globalThis & RestaurantStoreGlobal;
+
+function getLocalStore(): Restaurant[] {
+  if (!storeGlobal._adminRestaurants) {
+    storeGlobal._adminRestaurants = demoRestaurants.map((r) => ({
+      ...r,
+      published: r.published ?? true,
+      active: r.active ?? true,
+    }));
+  }
+  return storeGlobal._adminRestaurants;
+}
+
 export async function findPublishedRestaurants(
   options: RestaurantQueryOptions = {}
 ): Promise<Restaurant[]> {
@@ -28,7 +33,7 @@ export async function findPublishedRestaurants(
 
   if (isMongoConfigured()) {
     try {
-      const collection = await withTimeout(getRestaurantsCollection(), 4000);
+      const collection = await withTimeout(getRestaurantsCollection(), 2500);
 
       const mongoFilter: Record<string, unknown> = {
         published: { $ne: false },
@@ -73,44 +78,52 @@ export async function findPublishedRestaurants(
         .toArray();
 
       if (docs.length > 0) {
-        return docs.map(cleanDoc);
+        return docs.map((doc) => {
+          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
+          return {
+            ...rest,
+            id: rest.id || String(_id),
+            published: true,
+            active: true,
+          };
+        });
       }
     } catch (error) {
-      console.warn("[MongoDB] findPublishedRestaurants failed, falling back:", (error as Error).message);
+      console.warn("[MongoDB] findPublishedRestaurants failed, falling back to local:", (error as Error).message);
     }
   }
 
-  // Demo fallback
-  let fallback = demoRestaurants.map((r) => ({
-    ...r,
-    published: r.published ?? true,
-    active: r.active ?? true,
-  }));
+  // Local fallback
+  const store = getLocalStore();
+  let results = store.filter((r) => (r.published ?? true) && (r.active ?? true));
 
   if (city && city.toLowerCase() !== "all") {
-    fallback = fallback.filter((r) => r.city.toLowerCase() === city.toLowerCase());
+    results = results.filter((r) => r.city.toLowerCase() === city.toLowerCase());
   }
 
   if (category) {
-    const cat = category.toLowerCase();
-    fallback = fallback.filter(
-      (r) => r.category.toLowerCase() === cat || r.cuisines.some((c) => c.toLowerCase() === cat)
+    const catLower = category.toLowerCase();
+    results = results.filter(
+      (r) =>
+        r.category.toLowerCase() === catLower ||
+        r.cuisines.some((c) => c.toLowerCase() === catLower)
     );
   }
 
   if (query.trim()) {
     const q = query.trim().toLowerCase();
-    fallback = fallback.filter(
+    results = results.filter(
       (r) =>
         r.name.toLowerCase().includes(q) ||
-        r.city.toLowerCase().includes(q) ||
-        r.address?.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q) ||
+        (r.address && r.address.toLowerCase().includes(q)) ||
+        (r.locality && r.locality.toLowerCase().includes(q)) ||
         r.category.toLowerCase().includes(q) ||
         r.cuisines.some((c) => c.toLowerCase().includes(q))
     );
   }
 
-  return fallback.slice(0, limit);
+  return results.slice(0, limit);
 }
 
 /**
@@ -123,7 +136,7 @@ export async function findPublishedRestaurantByIdOrSlug(
 
   if (isMongoConfigured()) {
     try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      const collection = await withTimeout(getRestaurantsCollection(), 2500);
       const doc = await collection.findOne({
         $or: [{ id: idOrSlug }, { slug: idOrSlug }],
         published: { $ne: false },
@@ -131,23 +144,27 @@ export async function findPublishedRestaurantByIdOrSlug(
       });
 
       if (doc) {
-        return cleanDoc(doc as unknown as Record<string, unknown>);
+        const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
+        return {
+          ...rest,
+          id: rest.id || String(_id),
+          published: true,
+          active: true,
+        };
       }
     } catch (error) {
       console.warn(`[MongoDB] findPublishedRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
     }
   }
 
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    return {
-      ...demo,
-      published: demo.published ?? true,
-      active: demo.active ?? true,
-    };
-  }
-
-  return null;
+  const store = getLocalStore();
+  const match = store.find(
+    (r) =>
+      (r.id === idOrSlug || r.slug === idOrSlug) &&
+      (r.published ?? true) &&
+      (r.active ?? true)
+  );
+  return match ?? null;
 }
 
 /**
@@ -158,12 +175,9 @@ export async function findPublishedRestaurantsByIds(
 ): Promise<Restaurant[]> {
   if (!Array.isArray(ids) || ids.length === 0) return [];
 
-  const found: Restaurant[] = [];
-  const foundIdentifiers = new Set<string>();
-
   if (isMongoConfigured()) {
     try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      const collection = await withTimeout(getRestaurantsCollection(), 2500);
       const docs = await collection
         .find({
           $or: [{ id: { $in: ids } }, { slug: { $in: ids } }],
@@ -172,213 +186,154 @@ export async function findPublishedRestaurantsByIds(
         })
         .toArray();
 
-      for (const doc of docs) {
-        const item = cleanDoc(doc as unknown as Record<string, unknown>);
-        found.push(item);
-        foundIdentifiers.add(item.id);
-        if (item.slug) foundIdentifiers.add(item.slug);
+      if (docs.length > 0) {
+        return docs.map((doc) => {
+          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
+          return {
+            ...rest,
+            id: rest.id || String(_id),
+            published: true,
+            active: true,
+          };
+        });
       }
     } catch (error) {
       console.warn("[MongoDB] findPublishedRestaurantsByIds failed:", (error as Error).message);
     }
   }
 
-  // Fill in any IDs not found in MongoDB from demoRestaurants
-  for (const id of ids) {
-    if (!foundIdentifiers.has(id)) {
-      const demo = demoRestaurants.find((r) => r.id === id || r.slug === id);
-      if (demo) {
-        found.push({
-          ...demo,
-          published: demo.published ?? true,
-          active: demo.active ?? true,
-        });
-        foundIdentifiers.add(demo.id);
-      }
-    }
-  }
-
-  return found;
+  const store = getLocalStore();
+  const idSet = new Set(ids);
+  return store.filter(
+    (r) =>
+      (idSet.has(r.id) || idSet.has(r.slug)) &&
+      (r.published ?? true) &&
+      (r.active ?? true)
+  );
 }
 
-/**
- * Admin: Fetches all restaurants from MongoDB (published, draft, inactive).
- * If MongoDB is only partially seeded, merges unseeded demo records so the full directory can be managed.
- */
 export async function getAllAdminRestaurants(): Promise<Restaurant[]> {
   if (isMongoConfigured()) {
     try {
-      const collection = await withTimeout(getRestaurantsCollection(), 4000);
+      const collection = await withTimeout(getRestaurantsCollection(), 2500);
       const docs = await collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray();
-
-      const mongoRestaurants = docs.map((doc) => cleanDoc(doc as unknown as Record<string, unknown>));
-
-      // Build index of managed restaurants in MongoDB
-      const managedIds = new Set(
-        mongoRestaurants.flatMap((r) => [r.id, r.slug].filter(Boolean))
-      );
-
-      // Merge unseeded demo restaurants so they are accessible for editing
-      const unseededDemos = demoRestaurants
-        .filter((r) => !managedIds.has(r.id) && !managedIds.has(r.slug))
-        .map((r) => ({
-          ...r,
-          published: r.published ?? true,
-          active: r.active ?? true,
-        }));
-
-      return [...mongoRestaurants, ...unseededDemos];
+      if (docs.length > 0) {
+        return docs.map((doc) => {
+          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
+          return {
+            ...rest,
+            id: rest.id || String(_id),
+            published: rest.published ?? true,
+            active: rest.active ?? true,
+          };
+        });
+      }
     } catch (error) {
-      console.warn("[MongoDB] getAllAdminRestaurants query failed, falling back:", (error as Error).message);
+      console.warn("[MongoDB] getAllAdminRestaurants failed:", (error as Error).message);
     }
   }
 
-  return demoRestaurants.map((r) => ({
-    ...r,
-    published: r.published ?? true,
-    active: r.active ?? true,
-  }));
+  return [...getLocalStore()];
 }
 
-/**
- * Admin: Finds any restaurant by ID or slug (including drafts and inactive).
- */
-export async function findAdminRestaurantByIdOrSlug(idOrSlug: string): Promise<Restaurant | null> {
-  if (!idOrSlug) return null;
-
+export async function findAdminRestaurantByIdOrSlug(
+  idOrSlug: string
+): Promise<Restaurant | null> {
   if (isMongoConfigured()) {
     try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      const collection = await withTimeout(getRestaurantsCollection(), 2500);
       const doc = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
       if (doc) {
-        return cleanDoc(doc as unknown as Record<string, unknown>);
+        const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
+        return {
+          ...rest,
+          id: rest.id || String(_id),
+          published: rest.published ?? true,
+          active: rest.active ?? true,
+        };
       }
     } catch (error) {
       console.warn(`[MongoDB] findAdminRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
     }
   }
 
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    return {
-      ...demo,
-      published: demo.published ?? true,
-      active: demo.active ?? true,
-    };
+  const store = getLocalStore();
+  const match = store.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
+  return match ?? null;
+}
+
+export async function createAdminRestaurant(
+  restaurant: Restaurant
+): Promise<Restaurant> {
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      await collection.insertOne(restaurant);
+    } catch (error) {
+      console.error("[MongoDB] createAdminRestaurant error:", (error as Error).message);
+    }
   }
 
-  return null;
+  const store = getLocalStore();
+  store.unshift(restaurant);
+  return restaurant;
 }
 
-/**
- * Admin: Creates a new restaurant document in MongoDB.
- */
-export async function createAdminRestaurant(restaurant: Restaurant): Promise<Restaurant> {
-  const collection = await withTimeout(getRestaurantsCollection(), 5000);
-  const now = new Date().toISOString();
-
-  const docToInsert: Restaurant = {
-    ...restaurant,
-    createdAt: restaurant.createdAt || now,
-    updatedAt: now,
-    lastUpdated: now.split("T")[0],
-    published: restaurant.published !== undefined ? Boolean(restaurant.published) : true,
-    active: restaurant.active !== undefined ? Boolean(restaurant.active) : true,
-  };
-
-  await collection.insertOne(docToInsert);
-  return docToInsert;
-}
-
-/**
- * Admin: Updates an existing restaurant in MongoDB.
- * If the restaurant originates from demo data and has not been written to MongoDB yet,
- * it is automatically seeded into MongoDB with the requested updates applied.
- */
 export async function updateAdminRestaurant(
   idOrSlug: string,
   updates: Partial<Restaurant>
 ): Promise<Restaurant | null> {
-  const collection = await withTimeout(getRestaurantsCollection(), 5000);
-  const existing = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      await collection.updateOne(
+        { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
+        { $set: updates }
+      );
+      const updated = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+      if (updated) {
+        const { _id, ...rest } = updated as unknown as { _id?: unknown } & Restaurant;
+        return {
+          ...rest,
+          id: rest.id || String(_id),
+        };
+      }
+    } catch (error) {
+      console.error("[MongoDB] updateAdminRestaurant error:", (error as Error).message);
+    }
+  }
 
-  const now = new Date().toISOString();
+  const store = getLocalStore();
+  const idx = store.findIndex((r) => r.id === idOrSlug || r.slug === idOrSlug);
+  if (idx === -1) return null;
 
-  // Strip immutable / reserved fields from update payload
-  const {
-    _id: _ignoredId,
-    id: _ignoredPropId,
-    slug: _ignoredSlug,
-    createdAt: _ignoredCreatedAt,
-    ...cleanUpdates
-  } = updates as Record<string, unknown>;
-
-  const payloadToSet: Record<string, unknown> = {
-    ...cleanUpdates,
-    updatedAt: now,
-    lastUpdated: now.split("T")[0],
+  store[idx] = {
+    ...store[idx],
+    ...updates,
+    updatedAt: new Date().toISOString(),
   };
-
-  if (typeof payloadToSet.name === "string") payloadToSet.name = payloadToSet.name.trim();
-  if (typeof payloadToSet.city === "string") payloadToSet.city = payloadToSet.city.trim();
-  if (payloadToSet.contactPhone) payloadToSet.phoneNumber = String(payloadToSet.contactPhone).trim();
-
-  if (existing) {
-    await collection.updateOne(
-      { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
-      { $set: payloadToSet }
-    );
-    const updated = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
-    return updated ? cleanDoc(updated as unknown as Record<string, unknown>) : null;
-  }
-
-  // If not in MongoDB, check if it exists in demoRestaurants and upsert it into MongoDB
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    const newDoc: Restaurant = {
-      ...demo,
-      ...(payloadToSet as unknown as Partial<Restaurant>),
-      id: demo.id,
-      slug: demo.slug,
-      createdAt: now,
-      updatedAt: now,
-      lastUpdated: now.split("T")[0],
-      published: payloadToSet.published !== undefined ? Boolean(payloadToSet.published) : (demo.published ?? true),
-      active: payloadToSet.active !== undefined ? Boolean(payloadToSet.active) : (demo.active ?? true),
-    };
-    await collection.insertOne(newDoc);
-    return newDoc;
-  }
-
-  return null;
+  return store[idx];
 }
 
-/**
- * Admin: Deletes a restaurant from MongoDB.
- * If it is a demo restaurant not yet stored in MongoDB, marks it as inactive/unpublished in MongoDB
- * so it will no longer appear in the UI.
- */
 export async function deleteAdminRestaurant(idOrSlug: string): Promise<boolean> {
-  const collection = await withTimeout(getRestaurantsCollection(), 5000);
-  const result = await collection.deleteOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
-
-  if (result.deletedCount > 0) {
-    return true;
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRestaurantsCollection(), 3000);
+      const result = await collection.deleteOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+      if (result.deletedCount > 0) {
+        const store = getLocalStore();
+        const idx = store.findIndex((r) => r.id === idOrSlug || r.slug === idOrSlug);
+        if (idx !== -1) store.splice(idx, 1);
+        return true;
+      }
+    } catch (error) {
+      console.error("[MongoDB] deleteAdminRestaurant error:", (error as Error).message);
+    }
   }
 
-  // If not found in MongoDB, check demo data and mark inactive in MongoDB
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    const now = new Date().toISOString();
-    await collection.insertOne({
-      ...demo,
-      published: false,
-      active: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return true;
-  }
-
-  return false;
+  const store = getLocalStore();
+  const idx = store.findIndex((r) => r.id === idOrSlug || r.slug === idOrSlug);
+  if (idx === -1) return false;
+  store.splice(idx, 1);
+  return true;
 }

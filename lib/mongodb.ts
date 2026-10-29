@@ -32,7 +32,7 @@ export function isMongoConfigured(): boolean {
  */
 export async function withTimeout<T>(
   promise: Promise<T>,
-  ms = 5000,
+  ms = 2500,
   fallbackMessage = "Operation timed out"
 ): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -51,15 +51,14 @@ export async function getMongoClient(): Promise<MongoClient> {
   }
 
   const clientOptions = {
-    serverSelectionTimeoutMS: 5000,
-    connectTimeoutMS: 5000,
+    serverSelectionTimeoutMS: 2500,
+    connectTimeoutMS: 2500,
   };
 
   if (process.env.NODE_ENV === "development") {
     if (!globalWithMongo._mongoClientPromise) {
       const client = new MongoClient(uri, clientOptions);
       globalWithMongo._mongoClientPromise = client.connect().catch((err) => {
-        // Reset cached promise on failure so next request can retry cleanly
         delete globalWithMongo._mongoClientPromise;
         const safeMessage = err?.message
           ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
@@ -94,7 +93,6 @@ export async function getRestaurantsCollection(): Promise<Collection<Restaurant>
   const db = await getMongoDb();
   const collection = db.collection<Restaurant>("restaurants");
 
-  // Ensure indexes once per process lifetime in the background without blocking
   if (!globalWithMongo._indexesCreated) {
     globalWithMongo._indexesCreated = true;
     Promise.all([

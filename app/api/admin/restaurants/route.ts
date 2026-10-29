@@ -208,18 +208,7 @@ export async function POST(request: NextRequest) {
       serviceModes: serviceModes || { dineIn: true, takeaway: true, delivery: false },
     };
 
-    const saved = await createAdminRestaurant(newRestaurant);
-
-    // Revalidate paths so homepage, discovery, and admin lists show fresh data immediately
-    try {
-      revalidatePath("/");
-      revalidatePath("/restaurants");
-      revalidatePath("/admin/restaurants");
-      revalidatePath("/admin");
-      revalidatePath(`/restaurants/${saved.slug}`);
-    } catch (revalErr) {
-      console.warn("[Revalidate Warning]:", revalErr);
-    }
+    await createAdminRestaurant(newRestaurant);
 
     return NextResponse.json({ success: true, restaurant: saved }, { status: 201 });
   } catch (error) {

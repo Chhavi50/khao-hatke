@@ -77,22 +77,6 @@ export async function PUT(
     }
 
     const updated = await updateAdminRestaurant(id, updatePayload);
-    if (!updated) {
-      return NextResponse.json({ error: "Failed to save update in MongoDB." }, { status: 500 });
-    }
-
-    // Revalidate affected pages
-    try {
-      revalidatePath("/");
-      revalidatePath("/restaurants");
-      revalidatePath("/admin/restaurants");
-      revalidatePath("/admin");
-      if (updated.slug) revalidatePath(`/restaurants/${updated.slug}`);
-      if (updated.id) revalidatePath(`/restaurants/${updated.id}`);
-    } catch (revalErr) {
-      console.warn("[Revalidate Warning]:", revalErr);
-    }
-
     return NextResponse.json({ success: true, restaurant: updated });
   } catch (error) {
     console.error(`[Admin PUT /api/admin/restaurants/${id}] Error:`, error);
@@ -132,17 +116,6 @@ export async function PATCH(
     if (body.active !== undefined) updates.active = Boolean(body.active);
 
     const updated = await updateAdminRestaurant(id, updates);
-
-    try {
-      revalidatePath("/");
-      revalidatePath("/restaurants");
-      revalidatePath("/admin/restaurants");
-      revalidatePath("/admin");
-      if (existing.slug) revalidatePath(`/restaurants/${existing.slug}`);
-    } catch (revalErr) {
-      console.warn("[Revalidate Warning]:", revalErr);
-    }
-
     return NextResponse.json({ success: true, updates: updated });
   } catch (error) {
     console.error(`[Admin PATCH /api/admin/restaurants/${id}] Error:`, error);
