@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MapPin, Clock, Star, Phone, Globe } from "lucide-react";
@@ -28,6 +29,17 @@ import type { MenuCategory } from "@/types";
 export const dynamic = "force-dynamic";
 
 const MENU_ORDER: MenuCategory[] = ["Starters", "Main Course", "Pizza", "Burgers", "Beverages", "Desserts"];
+
+export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
+  const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));
+  if (!restaurant) {
+    return { title: "Restaurant Not Found | Khao Hatke" };
+  }
+  return {
+    title: `${restaurant.name} (${restaurant.city}) | Khao Hatke`,
+    description: restaurant.description,
+  };
+}
 
 export default async function RestaurantDetailPage({ params }: { params: { id: string } }) {
   const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));

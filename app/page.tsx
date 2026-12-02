@@ -2,6 +2,8 @@ import { restaurants as demoRestaurants } from "@/data/restaurants";
 import { getPublishedRestaurants } from "@/lib/db/restaurants";
 import type { Restaurant } from "@/types";
 
+export const revalidate = 60;
+
 import {
   HeroSection,
   CategoriesSection,

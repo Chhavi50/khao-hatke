@@ -76,9 +76,16 @@ export async function PUT(
       updatePayload.phoneNumber = String(updatePayload.contactPhone).trim();
     }
 
+    if (updatePayload.name !== undefined && (!String(updatePayload.name).trim())) {
+      return NextResponse.json({ error: "Restaurant name cannot be empty." }, { status: 400 });
+    }
+    if (updatePayload.city !== undefined && (!String(updatePayload.city).trim())) {
+      return NextResponse.json({ error: "City cannot be empty." }, { status: 400 });
+    }
+
     const updated = await updateAdminRestaurant(id, updatePayload);
     if (!updated) {
-      return NextResponse.json({ error: "Failed to save update in MongoDB." }, { status: 500 });
+      return NextResponse.json({ error: "Failed to save update." }, { status: 500 });
     }
 
     // Revalidate affected pages
@@ -97,7 +104,7 @@ export async function PUT(
   } catch (error) {
     console.error(`[Admin PUT /api/admin/restaurants/${id}] Error:`, error);
     return NextResponse.json(
-      { error: (error as Error).message || "Failed to update restaurant in MongoDB." },
+      { error: "Failed to update restaurant." },
       { status: 500 }
     );
   }
@@ -147,7 +154,7 @@ export async function PATCH(
   } catch (error) {
     console.error(`[Admin PATCH /api/admin/restaurants/${id}] Error:`, error);
     return NextResponse.json(
-      { error: (error as Error).message || "Failed to toggle restaurant status in MongoDB." },
+      { error: "Failed to toggle restaurant status." },
       { status: 500 }
     );
   }
@@ -183,7 +190,7 @@ export async function DELETE(
   } catch (error) {
     console.error(`[Admin DELETE /api/admin/restaurants/${id}] Error:`, error);
     return NextResponse.json(
-      { error: (error as Error).message || "Failed to delete restaurant from MongoDB." },
+      { error: "Failed to delete restaurant." },
       { status: 500 }
     );
   }

@@ -106,11 +106,14 @@ export async function getPublishedRestaurants(options: RestaurantQueryOptions = 
         query: options.query,
         limit: options.limit,
       });
-      if (mongoResults.length > 0) {
+      if (mongoResults.length > 0 || process.env.NODE_ENV === "production") {
         return mongoResults;
       }
     } catch (err) {
-      console.warn("[getPublishedRestaurants] MongoDB query failed, trying fallback:", err);
+      console.error("[getPublishedRestaurants] MongoDB query failed:", err);
+      if (process.env.NODE_ENV === "production") {
+        throw err;
+      }
     }
   }
 

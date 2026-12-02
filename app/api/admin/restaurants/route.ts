@@ -225,7 +225,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error("[Admin POST /api/admin/restaurants] Error:", error);
     return NextResponse.json(
-      { error: (error as Error).message || "Failed to create restaurant in MongoDB." },
+      { error: "Failed to create restaurant." },
       { status: 500 }
     );
   }

@@ -18,7 +18,7 @@ export async function DELETE(
 ): Promise<NextResponse<{ restaurantId: string } | { error: string; code: string }>> {
   try {
     const userId = getOrCreateUserId();
-    removeUserFavorite(userId, params.id);
+    await removeUserFavorite(userId, params.id);
     return NextResponse.json({ restaurantId: params.id });
   } catch (error) {
     return handleFavoritesError(error);

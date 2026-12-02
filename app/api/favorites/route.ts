@@ -20,7 +20,8 @@ function handleFavoritesError(error: unknown) {
 export async function GET(): Promise<NextResponse<FavoritesListResponse | { error: string; code: string }>> {
   try {
     const userId = getOrCreateUserId();
-    return NextResponse.json(listUserFavorites(userId));
+    const list = await listUserFavorites(userId);
+    return NextResponse.json(list);
   } catch (error) {
     return handleFavoritesError(error);
   }
@@ -49,7 +50,7 @@ export async function POST(
       );
     }
 
-    const favorite = addUserFavorite(userId, body.restaurantId.trim());
+    const favorite = await addUserFavorite(userId, body.restaurantId.trim());
     return NextResponse.json(
       { favorite, restaurantId: favorite.restaurantId },
       { status: 201 }

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, MapPin, UserRound, Menu, X, ArrowRight } from "lucide-react";
+import { Search, MapPin, UserRound, Menu, X, ArrowRight, LogIn } from "lucide-react";
+import type { AuthUser } from "@/components/auth-panel";
 
 const NAV_LINKS = [
   { label: "Discover", href: "/" },
@@ -20,8 +21,27 @@ export function Navbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+
+  const loadCurrentUser = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { authenticated?: boolean; user?: AuthUser | null };
+        setAuthUser(data.authenticated && data.user ? data.user : null);
+      }
+    } catch {
+      // Ignore transient auth check errors
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCurrentUser();
+    window.addEventListener("khao-auth-change", loadCurrentUser);
+    return () => window.removeEventListener("khao-auth-change", loadCurrentUser);
+  }, [loadCurrentUser]);
 
   // Close menus on Escape key
   useEffect(() => {
@@ -127,15 +147,28 @@ export function Navbar() {
             <span>Tricity &amp; Delhi</span>
           </Link>
 
-          {/* Profile / Food Passport Link */}
-          <Link
-            href="/profile"
-            onClick={handleNavClick}
-            aria-label="User profile and food passport"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
-          >
-            <UserRound className="h-4.5 w-4.5" />
-          </Link>
+          {/* Profile / Auth Link */}
+          {authUser ? (
+            <Link
+              href="/profile"
+              onClick={handleNavClick}
+              aria-label="User profile and food passport"
+              className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 px-3 text-xs font-semibold text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
+            >
+              <UserRound className="h-4 w-4 text-amber-400" />
+              <span className="hidden sm:inline max-w-[90px] truncate">{authUser.name.split(" ")[0]}</span>
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              onClick={handleNavClick}
+              aria-label="Sign in or create account"
+              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs font-semibold text-stone-100 transition-all hover:border-orange-500/50 hover:bg-orange-500/15 hover:text-white active:scale-95"
+            >
+              <LogIn className="h-3.5 w-3.5 text-orange-400" />
+              <span>Sign In</span>
+            </Link>
+          )}
 
           {/* Admin Dashboard Link */}
           <Link
@@ -217,12 +250,21 @@ export function Navbar() {
               <span>Location: Tricity &amp; Delhi</span>
             </Link>
             <Link
-              href="/profile"
+              href={authUser ? "/profile" : "/login"}
               onClick={handleNavClick}
               className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
             >
-              <UserRound className="h-4 w-4 text-amber-500" />
-              <span>Food Passport &amp; Local Storage</span>
+              {authUser ? (
+                <>
+                  <UserRound className="h-4 w-4 text-amber-500" />
+                  <span>{authUser.name} (Profile)</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="h-4 w-4 text-orange-400" />
+                  <span>Sign In / Create Account</span>
+                </>
+              )}
             </Link>
             <Link
               href="/admin"

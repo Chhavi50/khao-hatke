@@ -1,22 +1,50 @@
+import fs from "node:fs";
+import path from "node:path";
 import { MongoClient } from "mongodb";
 
-const BASE_URL = "http://localhost:3000";
-const MONGODB_URI = "mongodb://127.0.0.1:27017/khao_hatke";
-const DB_NAME = "khao_hatke";
+// Load .env.local if present so credentials are never hardcoded
+const envPath = path.resolve(process.cwd(), ".env.local");
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, "utf8").split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eqIdx = trimmed.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = trimmed.slice(0, eqIdx).trim();
+    let val = trimmed.slice(eqIdx + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    if (!process.env[key]) {
+      process.env[key] = val;
+    }
+  }
+}
+
+const BASE_URL = process.env.TEST_BASE_URL || "http://localhost:3000";
+const MONGODB_URI = process.env.MONGODB_URI;
+const DB_NAME = process.env.MONGODB_DB || "khao_hatke";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL;
+const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || process.env.ADMIN_PASSWORD;
+
+if (!MONGODB_URI || !ADMIN_EMAIL || !ADMIN_PASSWORD) {
+  console.error("Missing required env vars: MONGODB_URI, ADMIN_EMAIL, and TEST_ADMIN_PASSWORD (or ADMIN_PASSWORD).");
+  process.exit(1);
+}
 
 async function runTest() {
   console.log("====================================================");
-  console.log("🧪 Khao Hatke — End-to-End MongoDB Data Persistence Test");
+  console.log("Khao Hatke — End-to-End MongoDB Data Persistence Test");
   console.log("====================================================\n");
 
   // Step 1: Admin Login
-  console.log("1️⃣ Testing Admin Login...");
+  console.log("1. Testing Admin Login...");
   const loginRes = await fetch(`${BASE_URL}/api/admin/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      email: "admin@khaohatke.com",
-      password: "Admin@KhaoHatke2026",
+      email: ADMIN_EMAIL,
+      password: ADMIN_PASSWORD,
     }),
   });
 
@@ -29,7 +57,7 @@ async function runTest() {
     throw new Error("No session cookie returned from login endpoint.");
   }
   const sessionCookie = setCookie.split(";")[0];
-  console.log("✅ Admin logged in successfully! Session cookie acquired.\n");
+  console.log("Admin logged in successfully! Session cookie acquired.\n");
 
   // Direct MongoDB Client
   const client = new MongoClient(MONGODB_URI);
@@ -38,10 +66,10 @@ async function runTest() {
   const collection = db.collection("restaurants");
 
   const initialCount = await collection.countDocuments();
-  console.log(`📊 Initial restaurants in MongoDB: ${initialCount}\n`);
+  console.log(`Initial restaurants in MongoDB: ${initialCount}\n`);
 
   // Step 2: Create a new Restaurant
-  console.log("2️⃣ Testing Restaurant Creation (POST /api/admin/restaurants)...");
+  console.log("2. Testing Restaurant Creation (POST /api/admin/restaurants)...");
   const testRestaurantPayload = {
     name: "Tandoori Nights Test",
     city: "Chandigarh",
@@ -73,32 +101,31 @@ async function runTest() {
 
   const createData = await createRes.json();
   const createdRestaurant = createData.restaurant;
-  console.log(`✅ Restaurant created via API! ID: ${createdRestaurant.id}, Slug: ${createdRestaurant.slug}`);
+  console.log(`Restaurant created via API! ID: ${createdRestaurant.id}, Slug: ${createdRestaurant.slug}`);
 
   // Verify directly in MongoDB
   const mongoDoc = await collection.findOne({ id: createdRestaurant.id });
   if (!mongoDoc) {
-    throw new Error("❌ FAILURE: Restaurant not found in MongoDB after API creation!");
+    throw new Error("FAILURE: Restaurant not found in MongoDB after API creation!");
   }
-  console.log(`✅ VERIFIED IN MONGODB: Document found directly in "${DB_NAME}.restaurants"!`);
-  console.log(`   Name: "${mongoDoc.name}", City: "${mongoDoc.city}", Price: ${mongoDoc.priceForTwo}\n`);
+  console.log(`VERIFIED IN MONGODB: Document found directly in "${DB_NAME}.restaurants"!`);
 
   // Step 3: Fetch list and verify appearance
-  console.log("3️⃣ Testing List Endpoints (Public & Admin)...");
+  console.log("3. Testing List Endpoints (Public & Admin)...");
   const publicListRes = await fetch(`${BASE_URL}/api/restaurants?q=Tandoori`);
   const publicData = await publicListRes.json();
   const foundInPublic = publicData.restaurants.some((r) => r.id === createdRestaurant.id);
-  console.log(`   Found in Public Search (/api/restaurants?q=Tandoori): ${foundInPublic ? "✅ YES" : "❌ NO"}`);
+  console.log(`   Found in Public Search: ${foundInPublic ? "YES" : "NO"}`);
 
   const adminListRes = await fetch(`${BASE_URL}/api/admin/restaurants`, {
     headers: { Cookie: sessionCookie },
   });
   const adminData = await adminListRes.json();
   const foundInAdmin = adminData.restaurants.some((r) => r.id === createdRestaurant.id);
-  console.log(`   Found in Admin List (/api/admin/restaurants): ${foundInAdmin ? "✅ YES" : "❌ NO"}\n`);
+  console.log(`   Found in Admin List: ${foundInAdmin ? "YES" : "NO"}\n`);
 
   // Step 4: Update Restaurant (PUT /api/admin/restaurants/[id])
-  console.log("4️⃣ Testing Restaurant Update (PUT /api/admin/restaurants/[id])...");
+  console.log("4. Testing Restaurant Update (PUT /api/admin/restaurants/[id])...");
   const updatePayload = {
     ...createdRestaurant,
     priceForTwo: 950,
@@ -119,19 +146,14 @@ async function runTest() {
     throw new Error(`Update failed: ${updateRes.status} ${await updateRes.text()}`);
   }
 
-  const updateData = await updateRes.json();
-  console.log(`✅ Update API returned success! Price: ${updateData.restaurant?.priceForTwo}`);
-
-  // Verify updated in MongoDB
   const updatedMongoDoc = await collection.findOne({ id: createdRestaurant.id });
   if (!updatedMongoDoc || updatedMongoDoc.priceForTwo !== 950) {
-    throw new Error(`❌ FAILURE: MongoDB document was not updated! Price in DB: ${updatedMongoDoc?.priceForTwo}`);
+    throw new Error(`FAILURE: MongoDB document was not updated! Price in DB: ${updatedMongoDoc?.priceForTwo}`);
   }
-  console.log(`✅ VERIFIED IN MONGODB: Price in DB is ${updatedMongoDoc.priceForTwo}, Rating: ${updatedMongoDoc.rating}`);
-  console.log(`   Updated timestamp: ${updatedMongoDoc.updatedAt}\n`);
+  console.log(`VERIFIED IN MONGODB: Price in DB is ${updatedMongoDoc.priceForTwo}, Rating: ${updatedMongoDoc.rating}\n`);
 
   // Step 5: Toggle Status (PATCH)
-  console.log("5️⃣ Testing Status Toggle (PATCH /api/admin/restaurants/[id])...");
+  console.log("5. Testing Status Toggle (PATCH /api/admin/restaurants/[id])...");
   const patchRes = await fetch(`${BASE_URL}/api/admin/restaurants/${createdRestaurant.id}`, {
     method: "PATCH",
     headers: {
@@ -147,12 +169,12 @@ async function runTest() {
 
   const patchedMongoDoc = await collection.findOne({ id: createdRestaurant.id });
   if (patchedMongoDoc.published !== false) {
-    throw new Error("❌ FAILURE: Published status did not toggle in MongoDB!");
+    throw new Error("FAILURE: Published status did not toggle in MongoDB!");
   }
-  console.log(`✅ VERIFIED IN MONGODB: Published status is ${patchedMongoDoc.published} (draft mode)!\n`);
+  console.log(`VERIFIED IN MONGODB: Published status is ${patchedMongoDoc.published}\n`);
 
   // Step 6: Delete Restaurant (DELETE)
-  console.log("6️⃣ Testing Restaurant Deletion (DELETE /api/admin/restaurants/[id])...");
+  console.log("6. Testing Restaurant Deletion (DELETE /api/admin/restaurants/[id])...");
   const deleteRes = await fetch(`${BASE_URL}/api/admin/restaurants/${createdRestaurant.id}`, {
     method: "DELETE",
     headers: { Cookie: sessionCookie },
@@ -164,22 +186,18 @@ async function runTest() {
 
   const deletedMongoDoc = await collection.findOne({ id: createdRestaurant.id });
   if (deletedMongoDoc !== null) {
-    throw new Error("❌ FAILURE: Document was not deleted from MongoDB!");
+    throw new Error("FAILURE: Document was not deleted from MongoDB!");
   }
-  console.log(`✅ VERIFIED IN MONGODB: Document successfully deleted from database!\n`);
+  console.log("VERIFIED IN MONGODB: Document successfully deleted from database!\n");
 
   const finalCount = await collection.countDocuments();
-  console.log(`📊 Final restaurants in MongoDB: ${finalCount} (matches initial count: ${finalCount === initialCount})`);
+  console.log(`Final restaurants in MongoDB: ${finalCount} (matches initial count: ${finalCount === initialCount})`);
 
   await client.close();
-
-  console.log("\n====================================================");
-  console.log("🎉 ALL END-TO-END MONGODB PERSISTENCE TESTS PASSED!");
-  console.log("====================================================\n");
+  console.log("\nALL END-TO-END MONGODB PERSISTENCE TESTS PASSED!");
 }
 
 runTest().catch((err) => {
-  console.error("\n❌ Test execution failed:", err);
+  console.error("\nTest execution failed:", err);
   process.exit(1);
 });
-

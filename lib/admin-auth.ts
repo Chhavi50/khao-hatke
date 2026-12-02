@@ -2,17 +2,62 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
+import { getMongoDb, isMongoConfigured, withTimeout } from "@/lib/mongodb";
 
 export const ADMIN_COOKIE_NAME = "khao_admin_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-// In-memory rate limiting map for login attempts: ip -> { count, lockUntil }
+// In-memory fallback map when MongoDB is unavailable
 const loginAttempts = new Map<string, { count: number; lockUntil: number }>();
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
+let rateLimitIndexCreated = false;
 
-export function checkRateLimit(ip: string): { allowed: boolean; retryAfterSeconds?: number } {
+interface LoginAttemptDoc {
+  ip: string;
+  count: number;
+  lockUntil: number;
+  expiresAt: Date;
+}
+
+async function getRateLimitCollection() {
+  const db = await getMongoDb();
+  const collection = db.collection<LoginAttemptDoc>("login_attempts");
+  if (!rateLimitIndexCreated) {
+    rateLimitIndexCreated = true;
+    Promise.all([
+      collection.createIndex({ ip: 1 }, { unique: true }),
+      collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    ]).catch((err) => {
+      console.warn("[MongoDB] Rate-limit index warning:", (err as Error).message);
+    });
+  }
+  return collection;
+}
+
+export async function checkRateLimit(ip: string): Promise<{ allowed: boolean; retryAfterSeconds?: number }> {
   const now = Date.now();
+
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRateLimitCollection(), 2000);
+      const record = await collection.findOne({ ip });
+      if (!record) return { allowed: true };
+
+      if (record.lockUntil > now) {
+        const retryAfterSeconds = Math.ceil((record.lockUntil - now) / 1000);
+        return { allowed: false, retryAfterSeconds };
+      }
+
+      if (record.lockUntil <= now && record.count >= MAX_ATTEMPTS) {
+        await collection.deleteOne({ ip });
+      }
+      return { allowed: true };
+    } catch {
+      // Fall back to in-memory check if DB is temporarily unreachable
+    }
+  }
+
   const record = loginAttempts.get(ip);
   if (!record) return { allowed: true };
 
@@ -28,8 +73,28 @@ export function checkRateLimit(ip: string): { allowed: boolean; retryAfterSecond
   return { allowed: true };
 }
 
-export function recordFailedLogin(ip: string): void {
+export async function recordFailedLogin(ip: string): Promise<void> {
   const now = Date.now();
+
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRateLimitCollection(), 2000);
+      const existing = await collection.findOne({ ip });
+      const nextCount = (existing?.count || 0) + 1;
+      const lockUntil = nextCount >= MAX_ATTEMPTS ? now + LOCKOUT_MS : 0;
+      const expiresAt = new Date(now + LOCKOUT_MS);
+
+      await collection.updateOne(
+        { ip },
+        { $set: { ip, count: nextCount, lockUntil, expiresAt } },
+        { upsert: true }
+      );
+      return;
+    } catch {
+      // Fall back to in-memory tracking
+    }
+  }
+
   const record = loginAttempts.get(ip) || { count: 0, lockUntil: 0 };
   record.count += 1;
   if (record.count >= MAX_ATTEMPTS) {
@@ -38,14 +103,21 @@ export function recordFailedLogin(ip: string): void {
   loginAttempts.set(ip, record);
 }
 
-export function resetLoginAttempts(ip: string): void {
+export async function resetLoginAttempts(ip: string): Promise<void> {
+  if (isMongoConfigured()) {
+    try {
+      const collection = await withTimeout(getRateLimitCollection(), 2000);
+      await collection.deleteOne({ ip });
+    } catch {
+      // Ignore fallback cleanup error
+    }
+  }
   loginAttempts.delete(ip);
 }
 
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
-    // Fallback secret for development if not yet set, but logged as warning
     if (process.env.NODE_ENV === "production") {
       throw new Error("AUTH_SECRET must be defined with at least 16 characters in production.");
     }

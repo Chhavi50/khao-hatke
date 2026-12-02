@@ -1,4 +1,5 @@
 import { getRestaurantById } from "@/lib/data";
+import { findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
 import {
   addFavorite as storeAddFavorite,
   isFavorited as storeIsFavorited,
@@ -18,29 +19,29 @@ export class FavoritesError extends Error {
   }
 }
 
-export function listUserFavorites(userId: string): FavoritesListResponse {
-  const favorites = storeListFavorites(userId);
+export async function listUserFavorites(userId: string): Promise<FavoritesListResponse> {
+  const favorites = await storeListFavorites(userId);
   return {
     favorites,
     restaurantIds: favorites.map((f) => f.restaurantId),
   };
 }
 
-export function addUserFavorite(userId: string, restaurantId: string): Favorite {
+export async function addUserFavorite(userId: string, restaurantId: string): Promise<Favorite> {
   assertValidRestaurantId(restaurantId);
-  assertRestaurantExists(restaurantId);
+  await assertRestaurantExists(restaurantId);
 
-  if (storeIsFavorited(userId, restaurantId)) {
+  if (await storeIsFavorited(userId, restaurantId)) {
     throw new FavoritesError("Restaurant is already in favorites", 409, "DUPLICATE_FAVORITE");
   }
 
   return storeAddFavorite(userId, restaurantId);
 }
 
-export function removeUserFavorite(userId: string, restaurantId: string): void {
+export async function removeUserFavorite(userId: string, restaurantId: string): Promise<void> {
   assertValidRestaurantId(restaurantId);
 
-  const removed = storeRemoveFavorite(userId, restaurantId);
+  const removed = await storeRemoveFavorite(userId, restaurantId);
   if (!removed) {
     throw new FavoritesError("Favorite not found", 404, "FAVORITE_NOT_FOUND");
   }
@@ -52,8 +53,10 @@ function assertValidRestaurantId(restaurantId: string): void {
   }
 }
 
-function assertRestaurantExists(restaurantId: string): void {
-  if (!getRestaurantById(restaurantId)) {
+async function assertRestaurantExists(restaurantId: string): Promise<void> {
+  if (getRestaurantById(restaurantId)) return;
+  const dbMatch = await findPublishedRestaurantByIdOrSlug(restaurantId);
+  if (!dbMatch) {
     throw new FavoritesError("Restaurant not found", 404, "RESTAURANT_NOT_FOUND");
   }
 }

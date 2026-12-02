@@ -14,6 +14,8 @@ const nextConfig = {
       { protocol: "https", hostname: "maps.googleapis.com" },
       // Google Street View & Maps static images
       { protocol: "https", hostname: "streetviewpixels-pa.googleapis.com" },
+      // Allow admin-configured HTTPS restaurant image URLs without runtime crashes
+      { protocol: "https", hostname: "**" },
     ],
   },
 };

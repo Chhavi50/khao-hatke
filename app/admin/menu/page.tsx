@@ -8,12 +8,9 @@ export const dynamic = "force-dynamic";
 export default async function AdminMenuPage() {
   const restaurants = await getAllRestaurantsForAdmin();
 
-  // Load menu items for all restaurants
-  const allItems: MenuItem[] = [];
-  for (const r of restaurants) {
-    const items = await getMenuItemsDb(r.id);
-    allItems.push(...items);
-  }
+  // Load menu items for all restaurants in parallel
+  const itemLists = await Promise.all(restaurants.map((r) => getMenuItemsDb(r.id)));
+  const allItems: MenuItem[] = itemLists.flat();
 
   const finalItems = allItems.length > 0 ? allItems : demoMenuItems;
 

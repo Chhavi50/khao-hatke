@@ -98,9 +98,11 @@ export async function getRestaurantsCollection(): Promise<Collection<Restaurant>
   if (!globalWithMongo._indexesCreated) {
     globalWithMongo._indexesCreated = true;
     Promise.all([
+      collection.createIndex({ id: 1 }, { unique: true, sparse: true }),
       collection.createIndex({ slug: 1 }, { unique: true, sparse: true }),
       collection.createIndex({ city: 1 }),
       collection.createIndex({ published: 1, active: 1 }),
+      collection.createIndex({ published: 1, active: 1, rating: -1, createdAt: -1 }),
       collection.createIndex({ name: 1, city: 1, address: 1 }),
     ]).catch((idxErr) => {
       console.warn("[MongoDB] Index setup warning:", (idxErr as Error).message);

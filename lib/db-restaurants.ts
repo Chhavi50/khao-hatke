@@ -9,6 +9,14 @@ export interface RestaurantQueryOptions {
   limit?: number;
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+}
+
+function shouldAllowDemoFallback(): boolean {
+  return !isMongoConfigured() || process.env.NODE_ENV !== "production";
+}
+
 function cleanDoc(doc: Record<string, unknown>): Restaurant {
   const { _id, ...rest } = doc;
   return {
@@ -17,9 +25,94 @@ function cleanDoc(doc: Record<string, unknown>): Restaurant {
   };
 }
 
+function sanitizeRestaurantUpdates(updates: Record<string, unknown>): Record<string, unknown> {
+  const sanitized: Record<string, unknown> = {};
+
+  const stringFields = [
+    "name",
+    "description",
+    "image",
+    "city",
+    "address",
+    "locality",
+    "state",
+    "postalCode",
+    "category",
+    "openingHours",
+    "contactPhone",
+    "phoneNumber",
+    "websiteUri",
+    "directionsUrl",
+    "offer",
+  ] as const;
+
+  for (const field of stringFields) {
+    if (typeof updates[field] === "string") {
+      sanitized[field] = updates[field].trim();
+    }
+  }
+
+  if (typeof sanitized.contactPhone === "string" && sanitized.contactPhone) {
+    sanitized.phoneNumber = sanitized.contactPhone;
+  }
+
+  const stringArrayFields = ["images", "cuisines", "tags", "features"] as const;
+  for (const field of stringArrayFields) {
+    if (Array.isArray(updates[field])) {
+      sanitized[field] = (updates[field] as unknown[])
+        .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        .map((v) => v.trim());
+    }
+  }
+
+  if (typeof updates.priceForTwo === "number" && Number.isFinite(updates.priceForTwo) && updates.priceForTwo >= 0) {
+    sanitized.priceForTwo = updates.priceForTwo;
+  }
+
+  if (typeof updates.rating === "number" && Number.isFinite(updates.rating)) {
+    sanitized.rating = Math.min(Math.max(updates.rating, 0), 5);
+  }
+
+  if (typeof updates.isVeg === "boolean") sanitized.isVeg = updates.isVeg;
+  if (typeof updates.openNow === "boolean") sanitized.openNow = updates.openNow;
+  if (typeof updates.published === "boolean") sanitized.published = updates.published;
+  if (typeof updates.active === "boolean") sanitized.active = updates.active;
+
+  if (updates.coordinates && typeof updates.coordinates === "object") {
+    const coords = updates.coordinates as { lat?: unknown; lng?: unknown };
+    if (
+      typeof coords.lat === "number" &&
+      typeof coords.lng === "number" &&
+      Number.isFinite(coords.lat) &&
+      Number.isFinite(coords.lng)
+    ) {
+      sanitized.coordinates = { lat: coords.lat, lng: coords.lng };
+    }
+  }
+
+  if (updates.dietary && typeof updates.dietary === "object") {
+    const d = updates.dietary as { isVeg?: unknown; isVegan?: unknown };
+    sanitized.dietary = {
+      isVeg: Boolean(d.isVeg),
+      isVegan: Boolean(d.isVegan),
+    };
+  }
+
+  if (updates.serviceModes && typeof updates.serviceModes === "object") {
+    const s = updates.serviceModes as { dineIn?: unknown; takeaway?: unknown; delivery?: unknown };
+    sanitized.serviceModes = {
+      dineIn: Boolean(s.dineIn),
+      takeaway: Boolean(s.takeaway),
+      delivery: Boolean(s.delivery),
+    };
+  }
+
+  return sanitized;
+}
+
 /**
  * Fetches published and active restaurants from MongoDB Atlas / Local MongoDB.
- * Gracefully falls back to curated demo data if MongoDB is unreachable or unconfigured.
+ * In development (or when MongoDB is unconfigured), falls back to curated demo data.
  */
 export async function findPublishedRestaurants(
   options: RestaurantQueryOptions = {}
@@ -36,18 +129,19 @@ export async function findPublishedRestaurants(
       };
 
       if (city && city.toLowerCase() !== "all") {
-        mongoFilter.city = { $regex: new RegExp(`^${city}$`, "i") };
+        mongoFilter.city = { $regex: new RegExp(`^${escapeRegex(city.trim())}$`, "i") };
       }
 
       if (category) {
+        const escapedCat = escapeRegex(category.trim());
         mongoFilter.$or = [
-          { category: { $regex: new RegExp(`^${category}$`, "i") } },
-          { cuisines: { $elemMatch: { $regex: new RegExp(`^${category}$`, "i") } } },
+          { category: { $regex: new RegExp(`^${escapedCat}$`, "i") } },
+          { cuisines: { $elemMatch: { $regex: new RegExp(`^${escapedCat}$`, "i") } } },
         ];
       }
 
       if (query.trim()) {
-        const q = query.trim().replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+        const q = escapeRegex(query.trim());
         const regex = { $regex: new RegExp(q, "i") };
         const queryOr = [
           { name: regex },
@@ -72,15 +166,18 @@ export async function findPublishedRestaurants(
         .limit(limit)
         .toArray();
 
-      if (docs.length > 0) {
-        return docs.map(cleanDoc);
+      if (docs.length > 0 || !shouldAllowDemoFallback()) {
+        return docs.map((doc) => cleanDoc(doc as unknown as Record<string, unknown>));
       }
     } catch (error) {
-      console.warn("[MongoDB] findPublishedRestaurants failed, falling back:", (error as Error).message);
+      console.error("[MongoDB] findPublishedRestaurants failed:", (error as Error).message);
+      if (!shouldAllowDemoFallback()) {
+        throw error;
+      }
     }
   }
 
-  // Demo fallback
+  // Demo fallback (only when unconfigured or non-production)
   let fallback = demoRestaurants.map((r) => ({
     ...r,
     published: r.published ?? true,
@@ -133,8 +230,14 @@ export async function findPublishedRestaurantByIdOrSlug(
       if (doc) {
         return cleanDoc(doc as unknown as Record<string, unknown>);
       }
+      if (!shouldAllowDemoFallback()) {
+        return null;
+      }
     } catch (error) {
-      console.warn(`[MongoDB] findPublishedRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
+      console.error(`[MongoDB] findPublishedRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
+      if (!shouldAllowDemoFallback()) {
+        throw error;
+      }
     }
   }
 
@@ -178,12 +281,19 @@ export async function findPublishedRestaurantsByIds(
         foundIdentifiers.add(item.id);
         if (item.slug) foundIdentifiers.add(item.slug);
       }
+
+      if (!shouldAllowDemoFallback()) {
+        return found;
+      }
     } catch (error) {
-      console.warn("[MongoDB] findPublishedRestaurantsByIds failed:", (error as Error).message);
+      console.error("[MongoDB] findPublishedRestaurantsByIds failed:", (error as Error).message);
+      if (!shouldAllowDemoFallback()) {
+        throw error;
+      }
     }
   }
 
-  // Fill in any IDs not found in MongoDB from demoRestaurants
+  // Fill in any IDs not found in MongoDB from demoRestaurants (dev/unconfigured only)
   for (const id of ids) {
     if (!foundIdentifiers.has(id)) {
       const demo = demoRestaurants.find((r) => r.id === id || r.slug === id);
@@ -203,22 +313,23 @@ export async function findPublishedRestaurantsByIds(
 
 /**
  * Admin: Fetches all restaurants from MongoDB (published, draft, inactive).
- * If MongoDB is only partially seeded, merges unseeded demo records so the full directory can be managed.
+ * In development, merges unseeded demo records so the full directory can be managed.
  */
 export async function getAllAdminRestaurants(): Promise<Restaurant[]> {
   if (isMongoConfigured()) {
     try {
       const collection = await withTimeout(getRestaurantsCollection(), 4000);
       const docs = await collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray();
-
       const mongoRestaurants = docs.map((doc) => cleanDoc(doc as unknown as Record<string, unknown>));
 
-      // Build index of managed restaurants in MongoDB
+      if (!shouldAllowDemoFallback()) {
+        return mongoRestaurants;
+      }
+
       const managedIds = new Set(
         mongoRestaurants.flatMap((r) => [r.id, r.slug].filter(Boolean))
       );
 
-      // Merge unseeded demo restaurants so they are accessible for editing
       const unseededDemos = demoRestaurants
         .filter((r) => !managedIds.has(r.id) && !managedIds.has(r.slug))
         .map((r) => ({
@@ -229,7 +340,10 @@ export async function getAllAdminRestaurants(): Promise<Restaurant[]> {
 
       return [...mongoRestaurants, ...unseededDemos];
     } catch (error) {
-      console.warn("[MongoDB] getAllAdminRestaurants query failed, falling back:", (error as Error).message);
+      console.error("[MongoDB] getAllAdminRestaurants query failed:", (error as Error).message);
+      if (!shouldAllowDemoFallback()) {
+        throw error;
+      }
     }
   }
 
@@ -253,8 +367,14 @@ export async function findAdminRestaurantByIdOrSlug(idOrSlug: string): Promise<R
       if (doc) {
         return cleanDoc(doc as unknown as Record<string, unknown>);
       }
+      if (!shouldAllowDemoFallback()) {
+        return null;
+      }
     } catch (error) {
-      console.warn(`[MongoDB] findAdminRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
+      console.error(`[MongoDB] findAdminRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
+      if (!shouldAllowDemoFallback()) {
+        throw error;
+      }
     }
   }
 
@@ -291,8 +411,8 @@ export async function createAdminRestaurant(restaurant: Restaurant): Promise<Res
 }
 
 /**
- * Admin: Updates an existing restaurant in MongoDB.
- * If the restaurant originates from demo data and has not been written to MongoDB yet,
+ * Admin: Updates an existing restaurant in MongoDB using a strict field allowlist.
+ * If the restaurant originates from demo data in dev and has not been written to MongoDB yet,
  * it is automatically seeded into MongoDB with the requested updates applied.
  */
 export async function updateAdminRestaurant(
@@ -303,25 +423,13 @@ export async function updateAdminRestaurant(
   const existing = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
 
   const now = new Date().toISOString();
-
-  // Strip immutable / reserved fields from update payload
-  const {
-    _id: _ignoredId,
-    id: _ignoredPropId,
-    slug: _ignoredSlug,
-    createdAt: _ignoredCreatedAt,
-    ...cleanUpdates
-  } = updates as Record<string, unknown>;
+  const sanitized = sanitizeRestaurantUpdates(updates as Record<string, unknown>);
 
   const payloadToSet: Record<string, unknown> = {
-    ...cleanUpdates,
+    ...sanitized,
     updatedAt: now,
     lastUpdated: now.split("T")[0],
   };
-
-  if (typeof payloadToSet.name === "string") payloadToSet.name = payloadToSet.name.trim();
-  if (typeof payloadToSet.city === "string") payloadToSet.city = payloadToSet.city.trim();
-  if (payloadToSet.contactPhone) payloadToSet.phoneNumber = String(payloadToSet.contactPhone).trim();
 
   if (existing) {
     await collection.updateOne(
@@ -332,22 +440,23 @@ export async function updateAdminRestaurant(
     return updated ? cleanDoc(updated as unknown as Record<string, unknown>) : null;
   }
 
-  // If not in MongoDB, check if it exists in demoRestaurants and upsert it into MongoDB
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    const newDoc: Restaurant = {
-      ...demo,
-      ...(payloadToSet as unknown as Partial<Restaurant>),
-      id: demo.id,
-      slug: demo.slug,
-      createdAt: now,
-      updatedAt: now,
-      lastUpdated: now.split("T")[0],
-      published: payloadToSet.published !== undefined ? Boolean(payloadToSet.published) : (demo.published ?? true),
-      active: payloadToSet.active !== undefined ? Boolean(payloadToSet.active) : (demo.active ?? true),
-    };
-    await collection.insertOne(newDoc);
-    return newDoc;
+  if (shouldAllowDemoFallback()) {
+    const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
+    if (demo) {
+      const newDoc: Restaurant = {
+        ...demo,
+        ...(payloadToSet as unknown as Partial<Restaurant>),
+        id: demo.id,
+        slug: demo.slug,
+        createdAt: now,
+        updatedAt: now,
+        lastUpdated: now.split("T")[0],
+        published: payloadToSet.published !== undefined ? Boolean(payloadToSet.published) : (demo.published ?? true),
+        active: payloadToSet.active !== undefined ? Boolean(payloadToSet.active) : (demo.active ?? true),
+      };
+      await collection.insertOne(newDoc);
+      return newDoc;
+    }
   }
 
   return null;
@@ -355,8 +464,6 @@ export async function updateAdminRestaurant(
 
 /**
  * Admin: Deletes a restaurant from MongoDB.
- * If it is a demo restaurant not yet stored in MongoDB, marks it as inactive/unpublished in MongoDB
- * so it will no longer appear in the UI.
  */
 export async function deleteAdminRestaurant(idOrSlug: string): Promise<boolean> {
   const collection = await withTimeout(getRestaurantsCollection(), 5000);
@@ -366,18 +473,19 @@ export async function deleteAdminRestaurant(idOrSlug: string): Promise<boolean> 
     return true;
   }
 
-  // If not found in MongoDB, check demo data and mark inactive in MongoDB
-  const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
-  if (demo) {
-    const now = new Date().toISOString();
-    await collection.insertOne({
-      ...demo,
-      published: false,
-      active: false,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return true;
+  if (shouldAllowDemoFallback()) {
+    const demo = demoRestaurants.find((r) => r.id === idOrSlug || r.slug === idOrSlug);
+    if (demo) {
+      const now = new Date().toISOString();
+      await collection.insertOne({
+        ...demo,
+        published: false,
+        active: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return true;
+    }
   }
 
   return false;

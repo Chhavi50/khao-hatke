@@ -1,13 +1,53 @@
 "use client";
 
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { UserRound, Heart, Scale, MapPin, Shield, Info, ArrowRight } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { UserRound, Heart, Scale, MapPin, Info, ArrowRight, LogOut, CheckCircle2 } from "lucide-react";
 import { useFavorites } from "@/components/favorites-provider";
 import { useCompare } from "@/components/compare-provider";
+import { AuthPanel, type AuthUser } from "@/components/auth-panel";
 
 export default function ProfilePage() {
-  const { favoriteIds } = useFavorites();
+  const router = useRouter();
+  const { favoriteIds, refreshFavorites } = useFavorites();
   const { selectedIds } = useCompare();
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const loadUser = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as { authenticated?: boolean; user?: AuthUser | null };
+        setAuthUser(data.authenticated && data.user ? data.user : null);
+      }
+    } catch {
+      // Ignore transient fetch errors
+    } finally {
+      setIsCheckingAuth(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadUser();
+    window.addEventListener("khao-auth-change", loadUser);
+    return () => window.removeEventListener("khao-auth-change", loadUser);
+  }, [loadUser]);
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      setAuthUser(null);
+      window.dispatchEvent(new Event("khao-auth-change"));
+      await refreshFavorites();
+      router.refresh();
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
@@ -15,26 +55,69 @@ export default function ProfilePage() {
       <div className="max-w-2xl">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper-dim px-3 py-1 text-xs font-semibold text-ink-soft">
           <UserRound className="h-3.5 w-3.5 text-curry-600" />
-          <span>Local Food Passport</span>
+          <span>{authUser ? "Signed-In Food Passport" : "Local Food Passport"}</span>
         </div>
         <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl">
-          Your Profile &amp; Saved Data
+          {authUser ? `Welcome, ${authUser.name}` : "Your Profile & Saved Data"}
         </h1>
         <p className="mt-4 text-base leading-relaxed text-ink-soft">
-          Khao Hatke is designed to be local-first, fast, and privacy-conscious. You don&apos;t need an account, password,
-          or social login to save places or compare bills.
+          {authUser
+            ? `Signed in as ${authUser.email}. Your saved favorites are synced to your account.`
+            : "Sign in or create an account below to sync your saved places, or continue using local-first storage."}
         </p>
       </div>
 
-      {/* Honest Local-First Notice Banner */}
-      <div className="glass-card mt-8 flex items-start gap-3 rounded-3xl border border-curry/30 bg-curry/10 p-5 shadow-sm backdrop-blur-md">
-        <Info className="mt-0.5 h-5 w-5 shrink-0 text-curry" />
-        <div className="text-xs sm:text-sm text-ink-soft leading-relaxed">
-          <strong className="text-ink font-semibold">Local-First Storage Active:</strong> All your saved favorites and
-          comparison items are stored locally in your browser storage. No tracking cookies or cloud credentials are
-          required.
+      {/* Account Status / Login & Signup Panel */}
+      {!isCheckingAuth && (
+        <div className="mt-8">
+          {authUser ? (
+            <div className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-curry/30 bg-curry/10 p-6 shadow-sm backdrop-blur-md">
+              <div className="flex items-center gap-3.5">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-chili to-amber-500 text-lg font-bold text-white shadow-glow-orange">
+                  {authUser.name.charAt(0).toUpperCase()}
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <p className="font-display text-base font-bold text-ink">{authUser.name}</p>
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                      <CheckCircle2 className="h-3 w-3" /> Active
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink-soft">{authUser.email}</p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#16120E] px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-chili/40 hover:bg-chili/10 hover:text-white disabled:opacity-50"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span>{isLoggingOut ? "Signing out..." : "Sign Out"}</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+              <div className="lg:col-span-7">
+                <AuthPanel
+                  onSuccess={(user) => {
+                    setAuthUser(user);
+                    void refreshFavorites();
+                  }}
+                />
+              </div>
+              <div className="glass-card lg:col-span-5 flex items-start gap-3 rounded-3xl border border-curry/30 bg-curry/10 p-5 shadow-sm backdrop-blur-md">
+                <Info className="mt-0.5 h-5 w-5 shrink-0 text-curry" />
+                <div className="text-xs sm:text-sm text-ink-soft leading-relaxed">
+                  <strong className="text-ink font-semibold">Local-First Option:</strong> You can also browse,
+                  bookmark favorites, and compare bills without signing in using your browser storage.
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-      </div>
+      )}
 
       {/* Activity / Stats Cards */}
       <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2">

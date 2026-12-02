@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { checkRequestAdminAuth } from "@/lib/admin-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +18,13 @@ const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export async function POST(request: NextRequest) {
   try {
-    // 1. Authorization check
-    if (isSupabaseConfigured()) {
+    // 1. Authorization check: require signed admin session cookie (or Supabase admin if configured)
+    const adminAuth = checkRequestAdminAuth(request);
+    if (!adminAuth.authenticated) {
+      if (!isSupabaseConfigured()) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
       const supabase = createServerSupabaseClient();
       if (!supabase) {
         return NextResponse.json({ error: "Supabase client unavailable" }, { status: 500 });

@@ -4,18 +4,21 @@ import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isAuthenticatedAdmin } from "@/lib/admin-auth";
 import { generateSlug } from "@/lib/db/restaurants";
 import type { DbRestaurant, DbMenuItem, DbDeal, DbPriceComparison } from "@/lib/db/mappers";
 
 /**
  * Checks if the request is from an authenticated administrator.
- * When Supabase credentials are configured, strictly checks auth session & role.
- * In local development without Supabase configured, permits local demo admin preview.
+ * Verifies the signed admin session cookie first, or Supabase admin role if configured.
  */
 async function verifyAdmin(): Promise<{ authorized: boolean; error?: string; userId?: string }> {
+  if (await isAuthenticatedAdmin()) {
+    return { authorized: true, userId: "admin-session" };
+  }
+
   if (!isSupabaseConfigured()) {
-    // When Supabase is not yet connected in .env.local, allow local admin preview
-    return { authorized: true, userId: "local-dev-admin" };
+    return { authorized: false, error: "Unauthorized. Admin login required." };
   }
 
   const supabase = createServerSupabaseClient();

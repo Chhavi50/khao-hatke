@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
   try {
     const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
 
-    const rateCheck = checkRateLimit(ip);
+    const rateCheck = await checkRateLimit(ip);
     if (!rateCheck.allowed) {
       return NextResponse.json(
         {
@@ -38,18 +38,18 @@ export async function POST(request: NextRequest) {
     const inputEmail = email.trim().toLowerCase();
 
     if (inputEmail !== adminEmail) {
-      recordFailedLogin(ip);
+      await recordFailedLogin(ip);
       return NextResponse.json({ error: "Invalid admin email or password." }, { status: 401 });
     }
 
     const isValidPassword = await verifyAdminCredentials(password);
     if (!isValidPassword) {
-      recordFailedLogin(ip);
+      await recordFailedLogin(ip);
       return NextResponse.json({ error: "Invalid admin email or password." }, { status: 401 });
     }
 
     // Success: clear rate limit
-    resetLoginAttempts(ip);
+    await resetLoginAttempts(ip);
 
     const token = signSessionToken(adminEmail);
     const response = NextResponse.json({ success: true, email: adminEmail }, { status: 200 });

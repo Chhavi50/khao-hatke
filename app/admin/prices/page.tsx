@@ -9,14 +9,15 @@ export default async function AdminPricesPage() {
   const restaurants = await getAllRestaurantsForAdmin();
 
   const allComparisons: Record<string, DishPriceComparison[]> = {};
-  for (const r of restaurants) {
-    const list = await getPriceComparisonsDb(r.id);
+  const comparisonLists = await Promise.all(restaurants.map((r) => getPriceComparisonsDb(r.id)));
+  restaurants.forEach((r, idx) => {
+    const list = comparisonLists[idx];
     if (list.length > 0) {
       allComparisons[r.id] = list;
     } else if (dishPriceComparisonsByRestaurant[r.id]) {
       allComparisons[r.id] = dishPriceComparisonsByRestaurant[r.id];
     }
-  }
+  });
 
   return (
     <div className="space-y-6">
