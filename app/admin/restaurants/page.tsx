@@ -442,7 +442,7 @@ export default function AdminRestaurantsListPage() {
             </div>
 
             <p className="mt-3 text-xs text-ink-soft leading-relaxed">
-              Are you sure you want to delete <strong className="text-ink font-semibold">&ldquo;{deleteTarget.name}&rdquo;</strong>? This will permanently remove the record from MongoDB Atlas.
+              Are you sure you want to delete <strong className="text-ink font-semibold">&ldquo;{deleteTarget.name}&rdquo;</strong>? This will permanently remove the record.
             </p>
 
             <div className="mt-6 flex items-center justify-end gap-3">

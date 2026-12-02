@@ -210,7 +210,6 @@ export async function POST(request: NextRequest) {
 
     const saved = await createAdminRestaurant(newRestaurant);
 
-    // Revalidate paths so homepage, discovery, and admin lists show fresh data immediately
     try {
       revalidatePath("/");
       revalidatePath("/restaurants");

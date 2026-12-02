@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
         .map((s) => s.trim())
         .filter(Boolean);
 
-      // Check MongoDB first
+      // Check published restaurants first
       const dbFound = await findPublishedRestaurantsByIds(ids);
       const foundIds = new Set(dbFound.map((r) => r.id).concat(dbFound.map((r) => r.slug)));
       const missingIds = ids.filter((id) => !foundIds.has(id));
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const limitParam = searchParams.get("limit");
     const limit = limitParam ? Math.min(Math.max(parseInt(limitParam, 10) || 20, 1), 50) : 20;
 
-    // Check MongoDB Atlas / Local MongoDB for active, published restaurants first
+    // Check active, published restaurants first
     const dbRestaurants = await findPublishedRestaurants({
       query,
       city,
