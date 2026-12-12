@@ -1,5 +1,11 @@
 import { MongoClient, Db, Collection } from "mongodb";
 import type { Restaurant } from "@/types";
+import type {
+  UserDocument,
+  OtpVerificationDocument,
+  FavoriteDocument,
+  DealDocument,
+} from "@/types/auth";
 
 if (typeof window !== "undefined") {
   throw new Error("lib/mongodb.ts must only be used on the server.");
@@ -7,7 +13,11 @@ if (typeof window !== "undefined") {
 
 interface MongoGlobal {
   _mongoClientPromise?: Promise<MongoClient>;
-  _indexesCreated?: boolean;
+  _restaurantIndexesCreated?: boolean;
+  _userIndexesCreated?: boolean;
+  _otpIndexesCreated?: boolean;
+  _favoriteIndexesCreated?: boolean;
+  _dealIndexesCreated?: boolean;
 }
 
 const globalWithMongo = global as typeof globalThis & MongoGlobal;
@@ -23,7 +33,13 @@ export function getDbName(): string {
 }
 
 export function isMongoConfigured(): boolean {
-  return Boolean(getMongoUri().length > 0);
+  const uri = getMongoUri();
+  return Boolean(
+    uri.length > 0 &&
+      !uri.includes("<username>") &&
+      !uri.includes("<password>") &&
+      !uri.includes("<cluster>")
+  );
 }
 
 /**
@@ -32,7 +48,7 @@ export function isMongoConfigured(): boolean {
  */
 export async function withTimeout<T>(
   promise: Promise<T>,
-  ms = 2500,
+  ms = 5000,
   fallbackMessage = "Operation timed out"
 ): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -44,6 +60,11 @@ export async function withTimeout<T>(
   });
 }
 
+function sanitizeMongoError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@");
+}
+
 export async function getMongoClient(): Promise<MongoClient> {
   const uri = getMongoUri();
   if (!uri) {
@@ -51,8 +72,11 @@ export async function getMongoClient(): Promise<MongoClient> {
   }
 
   const clientOptions = {
-    serverSelectionTimeoutMS: 2500,
-    connectTimeoutMS: 2500,
+    maxPoolSize: 10,
+    minPoolSize: 1,
+    serverSelectionTimeoutMS: 5000,
+    connectTimeoutMS: 5000,
+    socketTimeoutMS: 10000,
   };
 
   if (process.env.NODE_ENV === "development") {
@@ -60,9 +84,7 @@ export async function getMongoClient(): Promise<MongoClient> {
       const client = new MongoClient(uri, clientOptions);
       globalWithMongo._mongoClientPromise = client.connect().catch((err) => {
         delete globalWithMongo._mongoClientPromise;
-        const safeMessage = err?.message
-          ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
-          : String(err);
+        const safeMessage = sanitizeMongoError(err);
         console.error("[MongoDB Development Connection Error]:", safeMessage);
         throw new Error(`MongoDB connection failed: ${safeMessage}`);
       });
@@ -74,9 +96,7 @@ export async function getMongoClient(): Promise<MongoClient> {
     const client = new MongoClient(uri, clientOptions);
     clientPromise = client.connect().catch((err) => {
       clientPromise = null;
-      const safeMessage = err?.message
-        ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
-        : String(err);
+      const safeMessage = sanitizeMongoError(err);
       console.error("[MongoDB Connection Error]:", safeMessage);
       throw new Error(`MongoDB connection failed: ${safeMessage}`);
     });
@@ -85,7 +105,7 @@ export async function getMongoClient(): Promise<MongoClient> {
 }
 
 export async function getMongoDb(): Promise<Db> {
-  const client = await withTimeout(getMongoClient(), 5000, "MongoDB client connection timed out");
+  const client = await withTimeout(getMongoClient(), 6000, "MongoDB client connection timed out");
   return client.db(getDbName());
 }
 
@@ -93,15 +113,87 @@ export async function getRestaurantsCollection(): Promise<Collection<Restaurant>
   const db = await getMongoDb();
   const collection = db.collection<Restaurant>("restaurants");
 
-  if (!globalWithMongo._indexesCreated) {
-    globalWithMongo._indexesCreated = true;
+  if (!globalWithMongo._restaurantIndexesCreated) {
+    globalWithMongo._restaurantIndexesCreated = true;
     Promise.all([
       collection.createIndex({ slug: 1 }, { unique: true, sparse: true }),
       collection.createIndex({ city: 1 }),
       collection.createIndex({ published: 1, active: 1 }),
       collection.createIndex({ name: 1, city: 1, address: 1 }),
     ]).catch((idxErr) => {
-      console.warn("[MongoDB] Index setup warning:", (idxErr as Error).message);
+      console.warn("[MongoDB] Restaurant index setup warning:", (idxErr as Error).message);
+    });
+  }
+
+  return collection;
+}
+
+export async function getUsersCollection(): Promise<Collection<UserDocument>> {
+  const db = await getMongoDb();
+  const collection = db.collection<UserDocument>("users");
+
+  if (!globalWithMongo._userIndexesCreated) {
+    globalWithMongo._userIndexesCreated = true;
+    await Promise.all([
+      collection.createIndex({ email: 1 }, { unique: true }),
+      collection.createIndex({ id: 1 }, { unique: true }),
+    ]).catch((idxErr) => {
+      globalWithMongo._userIndexesCreated = false;
+      console.warn("[MongoDB] User index setup warning:", (idxErr as Error).message);
+    });
+  }
+
+  return collection;
+}
+
+export async function getOtpVerificationsCollection(): Promise<Collection<OtpVerificationDocument>> {
+  const db = await getMongoDb();
+  const collection = db.collection<OtpVerificationDocument>("otp_verifications");
+
+  if (!globalWithMongo._otpIndexesCreated) {
+    globalWithMongo._otpIndexesCreated = true;
+    await Promise.all([
+      collection.createIndex({ email: 1, purpose: 1, createdAt: -1 }),
+      collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    ]).catch((idxErr) => {
+      globalWithMongo._otpIndexesCreated = false;
+      console.warn("[MongoDB] OTP index setup warning:", (idxErr as Error).message);
+    });
+  }
+
+  return collection;
+}
+
+export async function getFavoritesCollection(): Promise<Collection<FavoriteDocument>> {
+  const db = await getMongoDb();
+  const collection = db.collection<FavoriteDocument>("favorites");
+
+  if (!globalWithMongo._favoriteIndexesCreated) {
+    globalWithMongo._favoriteIndexesCreated = true;
+    await Promise.all([
+      collection.createIndex({ userId: 1, restaurantId: 1 }, { unique: true }),
+      collection.createIndex({ userId: 1, createdAt: -1 }),
+    ]).catch((idxErr) => {
+      globalWithMongo._favoriteIndexesCreated = false;
+      console.warn("[MongoDB] Favorites index setup warning:", (idxErr as Error).message);
+    });
+  }
+
+  return collection;
+}
+
+export async function getDealsCollection(): Promise<Collection<DealDocument>> {
+  const db = await getMongoDb();
+  const collection = db.collection<DealDocument>("deals");
+
+  if (!globalWithMongo._dealIndexesCreated) {
+    globalWithMongo._dealIndexesCreated = true;
+    await Promise.all([
+      collection.createIndex({ id: 1 }, { unique: true }),
+      collection.createIndex({ restaurantId: 1, active: 1 }),
+    ]).catch((idxErr) => {
+      globalWithMongo._dealIndexesCreated = false;
+      console.warn("[MongoDB] Deals index setup warning:", (idxErr as Error).message);
     });
   }
 

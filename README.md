@@ -2,117 +2,74 @@
 
 Find food. Compare deals. Eat better.
 
-## Status: Phases 1–5 complete (Foundation, Homepage, Discovery, Detail, Deals + Compare)
+A Next.js 14 (App Router) + TypeScript + Tailwind CSS restaurant discovery, deal comparison, and admin management platform backed by **MongoDB Atlas**, **Gmail SMTP OTP authentication**, and optional **Supabase** storage/tables.
 
-Next.js 14 (App Router) + TypeScript + Tailwind, a design system, Navbar/
-Footer, homepage, `/restaurants`, `/restaurants/[id]`, `/deals`, and
-`/compare` — all on clearly-labeled mock data. No database, auth, AI, or
-maps yet — those come in later phases per the product spec.
+---
 
-## Run it locally
+## Architecture Overview
+
+### Databases & Storage
+- **MongoDB Atlas (`lib/mongodb.ts`)**: Primary persistence for:
+  - `users` — Verified user accounts, bcrypt password hashes, and `tokenVersion` for session invalidation (unique indexes on `email` and `id`).
+  - `otp_verifications` — Hashed 6-digit OTPs for signup and password reset, attempt counters (max 5), resend cooldown timestamps, and a TTL index on `expiresAt` (5-minute expiration).
+  - `restaurants` — Published and admin-managed restaurants (`lib/db-restaurants.ts`).
+  - `favorites` — Authenticated user favorites (`services/favorites.ts`, unique compound index on `{ userId, restaurantId }`).
+  - `deals` — Deal records (`getDealsCollection()`).
+- **Supabase (`lib/supabase/*`)**: Optional image upload storage (`POST /api/admin/upload` to `restaurant-images` bucket) and legacy PostgreSQL restaurant/deal actions (`app/actions/admin.ts`).
+- **Google Places API / Curated Demo Data (`services/places-provider.ts`)**: External fallback for restaurant search when MongoDB has no matching records.
+
+### Authentication
+- **User Auth (`lib/user-auth.ts`, `lib/email.ts`)**:
+  - **Sign Up (`/signup`)**: Validates full name, email, and strong password; checks duplicate emails in MongoDB; sends a 6-digit OTP via Gmail SMTP (`nodemailer`); verifies OTP (5-min expiry, max 5 attempts, 60s resend cooldown) before creating and activating the user in `users`.
+  - **Sign In (`/signin`)**: Verifies bcrypt password hash against MongoDB, supports secure **Remember Me** (30-day vs. 24-hour `HttpOnly`, `SameSite=Lax` signed cookie), and redirects to the intended destination.
+  - **Forgot / Reset Password (`/forgot-password`)**: Sends a 6-digit OTP with generic non-enumerating responses, issues a short-lived signed reset token upon OTP verification, updates the bcrypt password hash, increments `tokenVersion` (invalidating all existing sessions), and marks the OTP used.
+  - **Route Protection (`middleware.ts` + `app/profile/page.tsx`)**: Unauthenticated requests to `/profile` redirect to `/signin?redirect=/profile`.
+- **Admin Auth (`lib/admin-auth.ts`)**: Separate single-admin console at `/admin` using `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, and `AUTH_SECRET`.
+
+---
+
+## Environment Setup (`.env.local`)
+
+Copy `.env.example` to `.env.local` inside `khao-hatke/`:
+
+```env
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrites=true&w=majority
+MONGODB_DB=khao-hatke
+
+AUTH_SECRET=<random-32-plus-char-hex-secret>
+
+ADMIN_EMAIL=admin@khaohatke.com
+ADMIN_PASSWORD_HASH=<bcrypt-hash>
+
+GMAIL_USER=your-email@gmail.com
+GMAIL_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
+
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+### Generating `GMAIL_APP_PASSWORD`
+1. Enable **2-Step Verification** on your Google Account (`myaccount.google.com/security`).
+2. Go to **Security → 2-Step Verification → App passwords**.
+3. Create an app password (e.g., `Khao Hatke SMTP`) and paste the 16-character code into `GMAIL_APP_PASSWORD`.
+
+---
+
+## Run Locally
 
 ```bash
+cd khao-hatke
 npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Open `http://localhost:3000`.
 
-## What's here
+### Useful Scripts
 
+```bash
+npm run lint        # ESLint check
+npm run build       # Production build
+npm run db:test     # Test MongoDB connection
+npm run db:seed     # Seed restaurants into MongoDB
+npm run admin:hash  # Generate bcrypt hash for ADMIN_PASSWORD_HASH
 ```
-app/                            App Router pages
-app/page.tsx                     Homepage
-app/restaurants/page.tsx         Discovery: search + filters + sort
-app/restaurants/[id]/page.tsx    Restaurant detail (dynamic, server component)
-app/restaurants/[id]/not-found.tsx  Custom 404 for invalid restaurant ids
-app/layout.tsx                   Root layout, fonts, Navbar/Footer
-app/globals.css                  Tailwind base + design tokens
-
-components/                      Navbar, Footer, SearchBar, LocationSelector,
-                                  RestaurantCard, RestaurantGrid, CategoryCard,
-                                  Rating, DealBadge, FilterPanel, FilterDrawer,
-                                  SortDropdown, MenuItemCard, ReviewCard,
-                                  PriceComparison, RestaurantGallery,
-                                  RestaurantActions
-components/ui/                   Low-level primitives (Button)
-
-lib/fonts.ts, lib/utils.ts       Fonts, cn(), formatINR(), priceTier()
-lib/data.ts                      Data-access layer (getRestaurants,
-                                  getRestaurantById, getMenuItems,
-                                  getReviews, getPriceRows,
-                                  getSimilarRestaurants) — swap for Supabase
-                                  later without touching call sites
-
-services/restaurant-search.ts    Pure filter/search/sort functions + filter
-                                  option constants (price buckets, ratings,
-                                  distances)
-
-data/restaurants.ts              Demo restaurants, menu items, reviews, and
-                                  per-restaurant price rows (NOT real prices)
-types/index.ts                   Restaurant, MenuItem, Review, PriceRow,
-                                  RestaurantFilters, SortKey, etc.
-```
-
-## Design system
-
-- **Colors**: warm paper background (#FBF6EA), near-black ink (#1C1510),
-  turmeric gold (#E8A100) as primary accent, chili red (#D6402C) as the
-  action/CTA color, curry green (#4B7F52) for savings/success.
-- **Type**: Bricolage Grotesque (display), Inter (body), JetBrains Mono
-  (prices/numbers — the "price tag" signature).
-- **Signature motif**: a "ticket stub" notched-corner shape (`.ticket-stub`
-  utility class in `globals.css`) used for the search bar, savings badges,
-  and best-deal callouts — echoing a coupon/receipt.
-
-## What's working
-
-- Responsive homepage: hero + search, categories, best-deals grid, trending,
-  "Perfect for...", how-it-works.
-- `/restaurants`: live client-side search (name, cuisine, category,
-  description, menu items, tags), a full filter panel (category, cuisine,
-  price bucket, rating, distance, open now, offers, veg, features) as a
-  desktop sidebar and a mobile bottom-sheet drawer, a working sort dropdown
-  (6 real sort orders), a dynamically-computed result count, and a polished
-  empty state with a working "Clear filters" button.
-- `/restaurants/[id]`: image gallery with thumbnails, hero with rating/
-  price/location/hours, save (local state) / share (Web Share API with
-  clipboard fallback) / directions (opens Google Maps search) actions, quick
-  info blocks, About with feature tags, popular dishes, full menu grouped by
-  category, a `PriceComparison` component that automatically computes and
-  highlights the cheapest platform and the savings vs. the next-best option
-  (never hardcoded), a reviews section with a rating breakdown and an "AI
-  review summary — coming soon" placeholder, and a "You might also like"
-  row using real similarity scoring (category + cuisine + price proximity).
-- Invalid restaurant IDs render a custom "This place went off the menu"
-  state via Next's `notFound()`.
-- Full navigation: Homepage → Restaurants → Detail → Similar → Detail, and
-  back.
-
-## Known gaps / not yet built
-
-- `/deals`, `/compare`, `/profile` are linked from the nav/footer but not
-  yet built.
-- Filters live in React state, not URL search params yet (the code is
-  structured — a single `RestaurantFilters` object — to make that an easy
-  follow-up).
-- No Supabase project connected yet (Phase 6) — everything reads through
-  `lib/data.ts`, which is the seam to swap in real queries later.
-- No AI search/summaries, price history, or real maps/location (Phases 9–11).
-- Not tested against a real `next build`/browser — see the note below.
-
-## Verification note
-
-This sandbox has no network access, so `npm install` / `next dev` /
-`next build` could not be run here. I did run a TypeScript syntax pass
-(`tsc --noEmit`) across every `.ts`/`.tsx` file, which came back clean (no
-parse errors, no undefined references) — but that does not catch every
-class of runtime or type issue a full `next build` would. Please run
-`npm install && npm run dev` locally and let me know if anything breaks.
-
-## Recommended next step (not implemented yet)
-
-Phase 5 proper: promote the price-comparison work into a `/deals` page and
-a `/compare` page that can compare 2+ restaurants side-by-side, still off
-mock data. Hold off on Supabase, auth, AI, and real maps until Phase 6+ as
-planned.

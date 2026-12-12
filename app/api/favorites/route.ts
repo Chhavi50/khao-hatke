@@ -1,5 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getOrCreateUserId } from "@/lib/user-session";
+import { getAuthenticatedUser } from "@/lib/user-auth";
 import {
   addUserFavorite,
   FavoritesError,
@@ -17,20 +18,28 @@ function handleFavoritesError(error: unknown) {
   return NextResponse.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, { status: 500 });
 }
 
-export async function GET(): Promise<NextResponse<FavoritesListResponse | { error: string; code: string }>> {
+async function resolveFavoritesUserId(request?: NextRequest): Promise<string> {
+  const authUser = await getAuthenticatedUser(request);
+  return authUser ? authUser.id : getOrCreateUserId();
+}
+
+export async function GET(
+  request: NextRequest
+): Promise<NextResponse<FavoritesListResponse | { error: string; code: string }>> {
   try {
-    const userId = getOrCreateUserId();
-    return NextResponse.json(listUserFavorites(userId));
+    const userId = await resolveFavoritesUserId(request);
+    const result = await listUserFavorites(userId);
+    return NextResponse.json(result);
   } catch (error) {
     return handleFavoritesError(error);
   }
 }
 
 export async function POST(
-  request: Request
+  request: NextRequest
 ): Promise<NextResponse<FavoriteActionResponse | { error: string; code: string }>> {
   try {
-    const userId = getOrCreateUserId();
+    const userId = await resolveFavoritesUserId(request);
 
     let body: { restaurantId?: unknown };
     try {
@@ -49,7 +58,7 @@ export async function POST(
       );
     }
 
-    const favorite = addUserFavorite(userId, body.restaurantId.trim());
+    const favorite = await addUserFavorite(userId, body.restaurantId.trim());
     return NextResponse.json(
       { favorite, restaurantId: favorite.restaurantId },
       { status: 201 }

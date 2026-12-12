@@ -26,74 +26,74 @@ function getLocalStore(): Restaurant[] {
   return storeGlobal._adminRestaurants;
 }
 
+function mapMongoRestaurant(doc: Restaurant & { _id?: unknown }, defaultFlags = false): Restaurant {
+  const { _id, ...rest } = doc;
+  return {
+    ...rest,
+    id: rest.id || String(_id),
+    published: defaultFlags ? true : (rest.published ?? true),
+    active: defaultFlags ? true : (rest.active ?? true),
+  };
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
+}
+
 export async function findPublishedRestaurants(
   options: RestaurantQueryOptions = {}
 ): Promise<Restaurant[]> {
   const { query = "", city = "", category, limit = 50 } = options;
 
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 2500);
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
 
-      const mongoFilter: Record<string, unknown> = {
-        published: { $ne: false },
-        active: { $ne: false },
-      };
+    const mongoFilter: Record<string, unknown> = {
+      published: { $ne: false },
+      active: { $ne: false },
+    };
 
-      if (city && city.toLowerCase() !== "all") {
-        mongoFilter.city = { $regex: new RegExp(`^${city}$`, "i") };
-      }
-
-      if (category) {
-        mongoFilter.$or = [
-          { category: { $regex: new RegExp(`^${category}$`, "i") } },
-          { cuisines: { $elemMatch: { $regex: new RegExp(`^${category}$`, "i") } } },
-        ];
-      }
-
-      if (query.trim()) {
-        const q = query.trim().replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-        const regex = { $regex: new RegExp(q, "i") };
-        const queryOr = [
-          { name: regex },
-          { description: regex },
-          { address: regex },
-          { locality: regex },
-          { category: regex },
-          { cuisines: { $elemMatch: regex } },
-        ];
-
-        if (mongoFilter.$or) {
-          mongoFilter.$and = [{ $or: mongoFilter.$or }, { $or: queryOr }];
-          delete mongoFilter.$or;
-        } else {
-          mongoFilter.$or = queryOr;
-        }
-      }
-
-      const docs = await collection
-        .find(mongoFilter)
-        .sort({ rating: -1, createdAt: -1 })
-        .limit(limit)
-        .toArray();
-
-      if (docs.length > 0) {
-        return docs.map((doc) => {
-          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-          return {
-            ...rest,
-            id: rest.id || String(_id),
-            published: true,
-            active: true,
-          };
-        });
-      }
-    } catch (error) {
-      console.warn("[MongoDB] findPublishedRestaurants failed, falling back to local:", (error as Error).message);
+    if (city && city.toLowerCase() !== "all") {
+      mongoFilter.city = { $regex: new RegExp(`^${escapeRegex(city)}$`, "i") };
     }
+
+    if (category) {
+      const catRegex = new RegExp(`^${escapeRegex(category)}$`, "i");
+      mongoFilter.$or = [
+        { category: { $regex: catRegex } },
+        { cuisines: { $elemMatch: { $regex: catRegex } } },
+      ];
+    }
+
+    if (query.trim()) {
+      const regex = { $regex: new RegExp(escapeRegex(query.trim()), "i") };
+      const queryOr = [
+        { name: regex },
+        { description: regex },
+        { address: regex },
+        { locality: regex },
+        { category: regex },
+        { cuisines: { $elemMatch: regex } },
+      ];
+
+      if (mongoFilter.$or) {
+        mongoFilter.$and = [{ $or: mongoFilter.$or }, { $or: queryOr }];
+        delete mongoFilter.$or;
+      } else {
+        mongoFilter.$or = queryOr;
+      }
+    }
+
+    const docs = await collection
+      .find(mongoFilter)
+      .sort({ rating: -1, createdAt: -1 })
+      .limit(limit)
+      .toArray();
+
+    return docs.map((doc) => mapMongoRestaurant(doc as Restaurant & { _id?: unknown }, true));
   }
 
-  // Local fallback
+  // Local fallback only when MongoDB is not configured
   const store = getLocalStore();
   let results = store.filter((r) => (r.published ?? true) && (r.active ?? true));
 
@@ -127,7 +127,7 @@ export async function findPublishedRestaurants(
 }
 
 /**
- * Fetches a single published restaurant by id or slug from MongoDB or fallback.
+ * Fetches a single published restaurant by id or slug from MongoDB (or local demo store if unconfigured).
  */
 export async function findPublishedRestaurantByIdOrSlug(
   idOrSlug: string
@@ -135,26 +135,14 @@ export async function findPublishedRestaurantByIdOrSlug(
   if (!idOrSlug) return null;
 
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 2500);
-      const doc = await collection.findOne({
-        $or: [{ id: idOrSlug }, { slug: idOrSlug }],
-        published: { $ne: false },
-        active: { $ne: false },
-      });
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const doc = await collection.findOne({
+      $or: [{ id: idOrSlug }, { slug: idOrSlug }],
+      published: { $ne: false },
+      active: { $ne: false },
+    });
 
-      if (doc) {
-        const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-        return {
-          ...rest,
-          id: rest.id || String(_id),
-          published: true,
-          active: true,
-        };
-      }
-    } catch (error) {
-      console.warn(`[MongoDB] findPublishedRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
-    }
+    return doc ? mapMongoRestaurant(doc as Restaurant & { _id?: unknown }, true) : null;
   }
 
   const store = getLocalStore();
@@ -176,30 +164,16 @@ export async function findPublishedRestaurantsByIds(
   if (!Array.isArray(ids) || ids.length === 0) return [];
 
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 2500);
-      const docs = await collection
-        .find({
-          $or: [{ id: { $in: ids } }, { slug: { $in: ids } }],
-          published: { $ne: false },
-          active: { $ne: false },
-        })
-        .toArray();
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const docs = await collection
+      .find({
+        $or: [{ id: { $in: ids } }, { slug: { $in: ids } }],
+        published: { $ne: false },
+        active: { $ne: false },
+      })
+      .toArray();
 
-      if (docs.length > 0) {
-        return docs.map((doc) => {
-          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-          return {
-            ...rest,
-            id: rest.id || String(_id),
-            published: true,
-            active: true,
-          };
-        });
-      }
-    } catch (error) {
-      console.warn("[MongoDB] findPublishedRestaurantsByIds failed:", (error as Error).message);
-    }
+    return docs.map((doc) => mapMongoRestaurant(doc as Restaurant & { _id?: unknown }, true));
   }
 
   const store = getLocalStore();
@@ -214,23 +188,9 @@ export async function findPublishedRestaurantsByIds(
 
 export async function getAllAdminRestaurants(): Promise<Restaurant[]> {
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 2500);
-      const docs = await collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray();
-      if (docs.length > 0) {
-        return docs.map((doc) => {
-          const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-          return {
-            ...rest,
-            id: rest.id || String(_id),
-            published: rest.published ?? true,
-            active: rest.active ?? true,
-          };
-        });
-      }
-    } catch (error) {
-      console.warn("[MongoDB] getAllAdminRestaurants failed:", (error as Error).message);
-    }
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const docs = await collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray();
+    return docs.map((doc) => mapMongoRestaurant(doc as Restaurant & { _id?: unknown }));
   }
 
   return [...getLocalStore()];
@@ -240,21 +200,9 @@ export async function findAdminRestaurantByIdOrSlug(
   idOrSlug: string
 ): Promise<Restaurant | null> {
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 2500);
-      const doc = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
-      if (doc) {
-        const { _id, ...rest } = doc as unknown as { _id?: unknown } & Restaurant;
-        return {
-          ...rest,
-          id: rest.id || String(_id),
-          published: rest.published ?? true,
-          active: rest.active ?? true,
-        };
-      }
-    } catch (error) {
-      console.warn(`[MongoDB] findAdminRestaurantByIdOrSlug(${idOrSlug}) failed:`, (error as Error).message);
-    }
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const doc = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+    return doc ? mapMongoRestaurant(doc as Restaurant & { _id?: unknown }) : null;
   }
 
   const store = getLocalStore();
@@ -266,12 +214,9 @@ export async function createAdminRestaurant(
   restaurant: Restaurant
 ): Promise<Restaurant> {
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
-      await collection.insertOne(restaurant);
-    } catch (error) {
-      console.error("[MongoDB] createAdminRestaurant error:", (error as Error).message);
-    }
+    const collection = await withTimeout(getRestaurantsCollection(), 4000);
+    await collection.insertOne(restaurant);
+    return restaurant;
   }
 
   const store = getLocalStore();
@@ -283,24 +228,19 @@ export async function updateAdminRestaurant(
   idOrSlug: string,
   updates: Partial<Restaurant>
 ): Promise<Restaurant | null> {
+  const nextUpdates = {
+    ...updates,
+    updatedAt: new Date().toISOString(),
+  };
+
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
-      await collection.updateOne(
-        { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
-        { $set: updates }
-      );
-      const updated = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
-      if (updated) {
-        const { _id, ...rest } = updated as unknown as { _id?: unknown } & Restaurant;
-        return {
-          ...rest,
-          id: rest.id || String(_id),
-        };
-      }
-    } catch (error) {
-      console.error("[MongoDB] updateAdminRestaurant error:", (error as Error).message);
-    }
+    const collection = await withTimeout(getRestaurantsCollection(), 4000);
+    await collection.updateOne(
+      { $or: [{ id: idOrSlug }, { slug: idOrSlug }] },
+      { $set: nextUpdates }
+    );
+    const updated = await collection.findOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+    return updated ? mapMongoRestaurant(updated as Restaurant & { _id?: unknown }) : null;
   }
 
   const store = getLocalStore();
@@ -309,26 +249,16 @@ export async function updateAdminRestaurant(
 
   store[idx] = {
     ...store[idx],
-    ...updates,
-    updatedAt: new Date().toISOString(),
+    ...nextUpdates,
   };
   return store[idx];
 }
 
 export async function deleteAdminRestaurant(idOrSlug: string): Promise<boolean> {
   if (isMongoConfigured()) {
-    try {
-      const collection = await withTimeout(getRestaurantsCollection(), 3000);
-      const result = await collection.deleteOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
-      if (result.deletedCount > 0) {
-        const store = getLocalStore();
-        const idx = store.findIndex((r) => r.id === idOrSlug || r.slug === idOrSlug);
-        if (idx !== -1) store.splice(idx, 1);
-        return true;
-      }
-    } catch (error) {
-      console.error("[MongoDB] deleteAdminRestaurant error:", (error as Error).message);
-    }
+    const collection = await withTimeout(getRestaurantsCollection(), 4000);
+    const result = await collection.deleteOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+    return result.deletedCount > 0;
   }
 
   const store = getLocalStore();

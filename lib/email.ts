@@ -1,0 +1,175 @@
+import nodemailer from "nodemailer";
+import type { OtpPurpose } from "@/types/auth";
+
+if (typeof window !== "undefined") {
+  throw new Error("lib/email.ts must only be used on the server.");
+}
+
+function getGmailCredentials(): { user: string; pass: string } | null {
+  const user = process.env.GMAIL_USER?.trim() || "";
+  const pass = (process.env.GMAIL_APP_PASSWORD?.trim() || "").replace(/\s+/g, "");
+
+  if (
+    !user ||
+    !pass ||
+    user === "your-email@gmail.com" ||
+    pass.includes("xxxx")
+  ) {
+    return null;
+  }
+
+  return { user, pass };
+}
+
+export function isEmailConfigured(): boolean {
+  return Boolean(getGmailCredentials());
+}
+
+function createGmailTransporter() {
+  const creds = getGmailCredentials();
+  if (!creds) {
+    throw new Error(
+      "Gmail SMTP is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in .env.local."
+    );
+  }
+
+  return {
+    fromAddress: `"Khao Hatke" <${creds.user}>`,
+    transporter: nodemailer.createTransport({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: {
+        user: creds.user,
+        pass: creds.pass,
+      },
+    }),
+  };
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function buildOtpEmailTemplate(params: {
+  name: string;
+  otp: string;
+  purpose: OtpPurpose;
+}): { subject: string; html: string; text: string } {
+  const safeName = escapeHtml(params.name || "Foodie");
+  const isSignup = params.purpose === "signup";
+
+  const subject = isSignup
+    ? `${params.otp} is your Khao Hatke verification code`
+    : `${params.otp} is your Khao Hatke password reset code`;
+
+  const headline = isSignup
+    ? "Verify your email address"
+    : "Reset your password";
+
+  const intro = isSignup
+    ? "Welcome to Khao Hatke! Enter this 6-digit verification code to activate your account and start discovering great food & deals."
+    : "We received a request to reset your Khao Hatke password. Enter this 6-digit verification code to continue.";
+
+  const text = [
+    `Hi ${params.name || "Foodie"},`,
+    "",
+    intro,
+    "",
+    `Your verification code: ${params.otp}`,
+    "",
+    "This code expires in 5 minutes and can only be used once.",
+    "If you did not request this, you can safely ignore this email.",
+    "",
+    "— Khao Hatke",
+  ].join("\n");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0C0A09;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#FDFBF7;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0C0A09;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#16120E;border:1px solid #29221C;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 20px;border-bottom:1px solid #29221C;background:linear-gradient(135deg,#1C1510 0%,#14110E 100%);">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td style="width:40px;height:40px;border-radius:12px;background-color:#F97316;text-align:center;vertical-align:middle;font-size:20px;">
+                    🍛
+                  </td>
+                  <td style="padding-left:12px;">
+                    <div style="font-size:18px;font-weight:800;color:#FDFBF7;letter-spacing:-0.02em;">Khao Hatke</div>
+                    <div style="font-size:11px;color:#A8A29E;">Find food. Compare deals. Eat better.</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;">
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#FDFBF7;">${headline}</h1>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#A8A29E;">
+                Hi ${safeName},<br /><br />
+                ${intro}
+              </p>
+
+              <div style="margin:24px 0;padding:20px;border-radius:14px;background-color:#0C0A09;border:1px solid rgba(249,115,22,0.35);text-align:center;">
+                <div style="font-size:11px;text-transform:uppercase;letter-spacing:0.14em;color:#F59E0B;font-weight:700;margin-bottom:8px;">
+                  One-Time Verification Code
+                </div>
+                <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:800;letter-spacing:0.22em;color:#FDFBF7;">
+                  ${escapeHtml(params.otp)}
+                </div>
+              </div>
+
+              <p style="margin:0 0 12px;font-size:13px;line-height:1.5;color:#A8A29E;">
+                ⏱️ This code expires in <strong style="color:#FDFBF7;">5 minutes</strong> and allows up to 5 verification attempts.
+              </p>
+              <p style="margin:0;font-size:12px;line-height:1.5;color:#78716C;">
+                If you didn&apos;t request this code, you can safely ignore this email. Never share this code with anyone.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#110E0B;border-top:1px solid #29221C;font-size:11px;color:#78716C;text-align:center;">
+              © ${new Date().getFullYear()} Khao Hatke • Smart Food Discovery
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+export async function sendOtpEmail(params: {
+  to: string;
+  name: string;
+  otp: string;
+  purpose: OtpPurpose;
+}): Promise<void> {
+  const { transporter, fromAddress } = createGmailTransporter();
+  const { subject, html, text } = buildOtpEmailTemplate(params);
+
+  await transporter.sendMail({
+    from: fromAddress,
+    to: params.to,
+    subject,
+    text,
+    html,
+  });
+}

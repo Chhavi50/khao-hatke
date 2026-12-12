@@ -208,7 +208,7 @@ export async function POST(request: NextRequest) {
       serviceModes: serviceModes || { dineIn: true, takeaway: true, delivery: false },
     };
 
-    await createAdminRestaurant(newRestaurant);
+    const saved = await createAdminRestaurant(newRestaurant);
 
     return NextResponse.json({ success: true, restaurant: saved }, { status: 201 });
   } catch (error) {

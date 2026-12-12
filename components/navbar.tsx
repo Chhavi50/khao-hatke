@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, MapPin, UserRound, Menu, X, ArrowRight } from "lucide-react";
+import { Search, MapPin, UserRound, Menu, X, ArrowRight, LogOut } from "lucide-react";
+import { useAuth } from "@/components/auth-provider";
 
 const NAV_LINKS = [
   { label: "Discover", href: "/" },
@@ -17,6 +18,7 @@ const NAV_LINKS = [
 
 export function Navbar() {
   const router = useRouter();
+  const { user, loading: authLoading, logout } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -127,15 +129,51 @@ export function Navbar() {
             <span>Tricity &amp; Delhi</span>
           </Link>
 
-          {/* Profile / Food Passport Link */}
-          <Link
-            href="/profile"
-            onClick={handleNavClick}
-            aria-label="User profile and food passport"
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
-          >
-            <UserRound className="h-4.5 w-4.5" />
-          </Link>
+          {/* Auth / Profile Actions */}
+          {!authLoading && user ? (
+            <div className="flex items-center gap-2">
+              <Link
+                href="/profile"
+                onClick={handleNavClick}
+                aria-label="User profile and food passport"
+                className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 px-3 text-xs font-semibold text-stone-200 transition-all hover:border-orange-500/50 hover:text-white active:scale-95"
+              >
+                <UserRound className="h-4 w-4 text-orange-400" />
+                <span className="hidden max-w-[100px] truncate sm:inline">{user.name.split(" ")[0]}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  handleNavClick();
+                  router.push("/");
+                  router.refresh();
+                }}
+                aria-label="Sign out"
+                title="Sign out"
+                className="hidden h-10 w-10 items-center justify-center rounded-full border border-white/10 text-stone-300 transition-colors hover:border-chili/40 hover:text-white sm:flex"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="hidden items-center gap-1.5 sm:flex">
+              <Link
+                href="/signin"
+                onClick={handleNavClick}
+                className="rounded-full px-3 py-1.5 text-xs font-semibold text-stone-200 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/signup"
+                onClick={handleNavClick}
+                className="rounded-full bg-chili px-3.5 py-1.5 text-xs font-bold text-white shadow-glow-sm transition-colors hover:bg-orange-500"
+              >
+                Sign Up
+              </Link>
+            </div>
+          )}
 
           {/* Admin Dashboard Link */}
           <Link
@@ -216,14 +254,48 @@ export function Navbar() {
               <MapPin className="h-4 w-4 text-orange-500" />
               <span>Location: Tricity &amp; Delhi</span>
             </Link>
-            <Link
-              href="/profile"
-              onClick={handleNavClick}
-              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
-            >
-              <UserRound className="h-4 w-4 text-amber-500" />
-              <span>Food Passport &amp; Local Storage</span>
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href="/profile"
+                  onClick={handleNavClick}
+                  className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
+                >
+                  <UserRound className="h-4 w-4 text-amber-500" />
+                  <span>{user.name} (Profile)</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await logout();
+                    handleNavClick();
+                    router.push("/");
+                    router.refresh();
+                  }}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-left text-sm font-medium text-chili transition-colors hover:bg-chili/10"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 px-2 py-1">
+                <Link
+                  href="/signin"
+                  onClick={handleNavClick}
+                  className="rounded-xl border border-white/10 py-2.5 text-center text-sm font-semibold text-stone-200 hover:bg-white/[0.06]"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href="/signup"
+                  onClick={handleNavClick}
+                  className="rounded-xl bg-chili py-2.5 text-center text-sm font-bold text-white shadow-glow-sm"
+                >
+                  Sign Up
+                </Link>
+              </div>
+            )}
             <Link
               href="/admin"
               onClick={handleNavClick}
