@@ -17,7 +17,6 @@ const COLUMNS = [
       { label: "About Khao Hatke", href: "/about" },
       { label: "How it works", href: "/#how-it-works" },
       { label: "Contact", href: "/contact" },
-      { label: "Admin Console", href: "/admin/login" },
     ],
   },
   {
@@ -56,11 +55,7 @@ export function Footer() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className={`text-xs sm:text-sm transition-colors ${
-                        link.href === "/admin/login"
-                          ? "text-amber-500/80 hover:text-amber-400 font-medium"
-                          : "text-ink-soft hover:text-chili"
-                      }`}
+                      className="text-xs sm:text-sm text-ink-soft transition-colors hover:text-chili"
                     >
                       {link.label}
                     </Link>

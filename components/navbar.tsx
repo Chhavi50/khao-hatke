@@ -13,7 +13,6 @@ const NAV_LINKS = [
   { label: "Deals", href: "/deals" },
   { label: "Favorites", href: "/favorites" },
   { label: "Compare", href: "/compare" },
-  { label: "Admin", href: "/admin" },
 ];
 
 export function Navbar() {
@@ -92,11 +91,7 @@ export function Navbar() {
             <Link
               key={link.label}
               href={link.href}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-all active:scale-95 ${
-                link.label === "Admin"
-                  ? "text-amber-400 hover:text-amber-300 hover:bg-amber-500/10 font-semibold border border-amber-500/20"
-                  : "text-stone-300 hover:bg-white/[0.06] hover:text-white"
-              }`}
+              className="rounded-full px-3.5 py-1.5 text-sm font-medium text-stone-300 transition-all hover:bg-white/[0.06] hover:text-white active:scale-95"
             >
               {link.label}
             </Link>
@@ -175,14 +170,6 @@ export function Navbar() {
             </div>
           )}
 
-          {/* Admin Dashboard Link */}
-          <Link
-            href="/admin"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-400 hover:bg-orange-500 hover:text-white transition-colors"
-          >
-            <span>Admin</span>
-          </Link>
-
           {/* Mobile Hamburger Menu Toggle */}
           <button
             type="button"
@@ -239,7 +226,7 @@ export function Navbar() {
                 onClick={handleNavClick}
                 className="flex items-center justify-between rounded-xl px-4 py-3 text-base font-medium text-stone-200 transition-colors hover:bg-white/[0.06] hover:text-white"
               >
-                <span className={link.label === "Admin" ? "text-amber-400 font-semibold" : ""}>{link.label}</span>
+                <span className="text-stone-200">{link.label}</span>
                 <ArrowRight className="h-4 w-4 text-stone-500" />
               </Link>
             ))}
@@ -296,13 +283,6 @@ export function Navbar() {
                 </Link>
               </div>
             )}
-            <Link
-              href="/admin"
-              onClick={handleNavClick}
-              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-orange-400 transition-colors hover:bg-orange-500/10"
-            >
-              <span>⚙ Admin Management Dashboard</span>
-            </Link>
           </div>
         </div>
       )}

@@ -15,7 +15,7 @@ A Next.js 14 (App Router) + TypeScript + Tailwind CSS restaurant discovery, deal
   - `restaurants` — Published and admin-managed restaurants (`lib/db-restaurants.ts`).
   - `favorites` — Authenticated user favorites (`services/favorites.ts`, unique compound index on `{ userId, restaurantId }`).
   - `deals` — Deal records (`getDealsCollection()`).
-- **Supabase (`lib/supabase/*`)**: Optional image upload storage (`POST /api/admin/upload` to `restaurant-images` bucket) and legacy PostgreSQL restaurant/deal actions (`app/actions/admin.ts`).
+- **Restaurants & Deals (`lib/db-restaurants.ts`, `lib/db/restaurants.ts`)**: Published restaurant discovery, menu items, reviews, and price comparison data.
 - **Google Places API / Curated Demo Data (`services/places-provider.ts`)**: External fallback for restaurant search when MongoDB has no matching records.
 
 ### Authentication
@@ -24,7 +24,6 @@ A Next.js 14 (App Router) + TypeScript + Tailwind CSS restaurant discovery, deal
   - **Sign In (`/signin`)**: Verifies bcrypt password hash against MongoDB, supports secure **Remember Me** (30-day vs. 24-hour `HttpOnly`, `SameSite=Lax` signed cookie), and redirects to the intended destination.
   - **Forgot / Reset Password (`/forgot-password`)**: Sends a 6-digit OTP with generic non-enumerating responses, issues a short-lived signed reset token upon OTP verification, updates the bcrypt password hash, increments `tokenVersion` (invalidating all existing sessions), and marks the OTP used.
   - **Route Protection (`middleware.ts` + `app/profile/page.tsx`)**: Unauthenticated requests to `/profile` redirect to `/signin?redirect=/profile`.
-- **Admin Auth (`lib/admin-auth.ts`)**: Separate single-admin console at `/admin` using `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, and `AUTH_SECRET`.
 
 ---
 
@@ -37,9 +36,6 @@ MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/?retryWrit
 MONGODB_DB=khao-hatke
 
 AUTH_SECRET=<random-32-plus-char-hex-secret>
-
-ADMIN_EMAIL=admin@khaohatke.com
-ADMIN_PASSWORD_HASH=<bcrypt-hash>
 
 GMAIL_USER=your-email@gmail.com
 GMAIL_APP_PASSWORD=xxxx-xxxx-xxxx-xxxx
@@ -71,5 +67,4 @@ npm run lint        # ESLint check
 npm run build       # Production build
 npm run db:test     # Test MongoDB connection
 npm run db:seed     # Seed restaurants into MongoDB
-npm run admin:hash  # Generate bcrypt hash for ADMIN_PASSWORD_HASH
 ```
