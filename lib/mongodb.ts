@@ -1,4 +1,4 @@
-import { MongoClient, Db, Collection } from "mongodb";
+import { MongoClient, Db, Collection, Document } from "mongodb";
 import type { Restaurant } from "@/types";
 
 if (typeof window !== "undefined") {
@@ -14,6 +14,11 @@ const globalWithMongo = global as typeof globalThis & MongoGlobal;
 
 let clientPromise: Promise<MongoClient> | null = null;
 
+export function sanitizeMongoError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.replace(/mongodb(\+srv)?:\/\/[^@]+@/gi, "mongodb+srv://***:***@");
+}
+
 export function getMongoUri(): string {
   return process.env.MONGODB_URI?.trim() || "";
 }
@@ -23,7 +28,8 @@ export function getDbName(): string {
 }
 
 export function isMongoConfigured(): boolean {
-  return Boolean(getMongoUri().length > 0);
+  const uri = getMongoUri();
+  return uri.startsWith("mongodb://") || uri.startsWith("mongodb+srv://");
 }
 
 /**
@@ -32,7 +38,7 @@ export function isMongoConfigured(): boolean {
  */
 export async function withTimeout<T>(
   promise: Promise<T>,
-  ms = 2500,
+  ms = 5000,
   fallbackMessage = "Operation timed out"
 ): Promise<T> {
   let timer: NodeJS.Timeout;
@@ -47,12 +53,19 @@ export async function withTimeout<T>(
 export async function getMongoClient(): Promise<MongoClient> {
   const uri = getMongoUri();
   if (!uri) {
-    throw new Error("MONGODB_URI is not defined in environment variables. Set MONGODB_URI in .env.local");
+    throw new Error("MONGODB_URI is not defined in environment variables.");
+  }
+  if (!uri.startsWith("mongodb://") && !uri.startsWith("mongodb+srv://")) {
+    throw new Error("MONGODB_URI must start with mongodb:// or mongodb+srv://");
   }
 
   const clientOptions = {
-    serverSelectionTimeoutMS: 2500,
-    connectTimeoutMS: 2500,
+    maxPoolSize: 10,
+    minPoolSize: 1,
+    maxIdleTimeMS: 30000,
+    serverSelectionTimeoutMS: 8000,
+    connectTimeoutMS: 8000,
+    retryWrites: true,
   };
 
   if (process.env.NODE_ENV === "development") {
@@ -60,9 +73,7 @@ export async function getMongoClient(): Promise<MongoClient> {
       const client = new MongoClient(uri, clientOptions);
       globalWithMongo._mongoClientPromise = client.connect().catch((err) => {
         delete globalWithMongo._mongoClientPromise;
-        const safeMessage = err?.message
-          ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
-          : String(err);
+        const safeMessage = sanitizeMongoError(err);
         console.error("[MongoDB Development Connection Error]:", safeMessage);
         throw new Error(`MongoDB connection failed: ${safeMessage}`);
       });
@@ -74,9 +85,7 @@ export async function getMongoClient(): Promise<MongoClient> {
     const client = new MongoClient(uri, clientOptions);
     clientPromise = client.connect().catch((err) => {
       clientPromise = null;
-      const safeMessage = err?.message
-        ? err.message.replace(/mongodb(\+srv)?:\/\/[^@]+@/i, "mongodb+srv://***:***@")
-        : String(err);
+      const safeMessage = sanitizeMongoError(err);
       console.error("[MongoDB Connection Error]:", safeMessage);
       throw new Error(`MongoDB connection failed: ${safeMessage}`);
     });
@@ -85,8 +94,13 @@ export async function getMongoClient(): Promise<MongoClient> {
 }
 
 export async function getMongoDb(): Promise<Db> {
-  const client = await withTimeout(getMongoClient(), 5000, "MongoDB client connection timed out");
+  const client = await withTimeout(getMongoClient(), 8500, "MongoDB client connection timed out");
   return client.db(getDbName());
+}
+
+export async function getCollection<T extends Document>(name: string): Promise<Collection<T>> {
+  const db = await getMongoDb();
+  return db.collection<T>(name);
 }
 
 export async function getRestaurantsCollection(): Promise<Collection<Restaurant>> {
@@ -99,11 +113,22 @@ export async function getRestaurantsCollection(): Promise<Collection<Restaurant>
       collection.createIndex({ id: 1 }, { unique: true, sparse: true }),
       collection.createIndex({ slug: 1 }, { unique: true, sparse: true }),
       collection.createIndex({ city: 1 }),
-      collection.createIndex({ published: 1, active: 1 }),
+      collection.createIndex({ category: 1 }),
+      collection.createIndex({ cuisines: 1 }),
       collection.createIndex({ published: 1, active: 1, rating: -1, createdAt: -1 }),
-      collection.createIndex({ name: 1, city: 1, address: 1 }),
+      collection.createIndex({ published: 1, active: 1, priceForTwo: 1 }),
+      collection.createIndex({ published: 1, active: 1, reviewCount: -1 }),
+      collection.createIndex({ name: 1, city: 1, address: 1, locality: 1 }),
+      db.collection("menu_items").createIndex({ id: 1 }, { unique: true, sparse: true }),
+      db.collection("menu_items").createIndex({ restaurantId: 1, category: 1 }),
+      db.collection("menu_items").createIndex({ name: 1 }),
+      db.collection("deals").createIndex({ id: 1 }, { unique: true, sparse: true }),
+      db.collection("deals").createIndex({ restaurantId: 1 }),
+      db.collection("price_comparisons").createIndex({ restaurantId: 1, itemName: 1 }),
+      db.collection("reviews").createIndex({ id: 1 }, { unique: true, sparse: true }),
+      db.collection("reviews").createIndex({ restaurantId: 1, date: -1 }),
     ]).catch((idxErr) => {
-      console.warn("[MongoDB] Index setup warning:", (idxErr as Error).message);
+      console.warn("[MongoDB] Index setup warning:", sanitizeMongoError(idxErr));
     });
   }
 

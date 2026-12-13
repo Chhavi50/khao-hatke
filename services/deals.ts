@@ -126,6 +126,14 @@ export function sortBySavings(deals: Deal[]): Deal[] {
   return [...deals].sort((a, b) => dealSavings(b) - dealSavings(a));
 }
 
+export function sortByDiscount(deals: Deal[]): Deal[] {
+  return [...deals].sort((a, b) => dealDiscountPercent(b) - dealDiscountPercent(a));
+}
+
+export function sortByPrice(deals: Deal[]): Deal[] {
+  return [...deals].sort((a, b) => a.currentPrice - b.currentPrice);
+}
+
 export function sortByExpiry(deals: Deal[]): Deal[] {
   return [...deals].sort((a, b) => {
     const timeA = a.expiresAt ? new Date(a.expiresAt).getTime() : Infinity;

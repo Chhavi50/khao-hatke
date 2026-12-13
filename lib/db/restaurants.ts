@@ -6,6 +6,13 @@ import {
   findPublishedRestaurantByIdOrSlug,
   getAllAdminRestaurants,
 } from "@/lib/db-restaurants";
+import {
+  findMenuItemsByRestaurant,
+  findPriceComparisonsByRestaurant,
+  findReviewsByRestaurant,
+  getContentCollectionCounts,
+} from "@/lib/db-content";
+import { findPublicDeals } from "@/lib/db-deals";
 import { isMongoConfigured } from "@/lib/mongodb";
 import {
   restaurants as demoRestaurants,
@@ -238,9 +245,16 @@ export async function getRestaurantByIdOrSlugDb(idOrSlug: string): Promise<Resta
 }
 
 /**
- * Fetches menu items for a restaurant.
+ * Fetches menu items for a restaurant (MongoDB -> Supabase -> demo fallback in dev).
  */
 export async function getMenuItemsDb(restaurantId: string): Promise<MenuItem[]> {
+  if (isMongoConfigured()) {
+    const mongoItems = await findMenuItemsByRestaurant(restaurantId);
+    if (mongoItems.length > 0 || process.env.NODE_ENV === "production") {
+      return mongoItems;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -266,9 +280,16 @@ export async function getMenuItemsDb(restaurantId: string): Promise<MenuItem[]> 
 }
 
 /**
- * Fetches price comparisons for a restaurant.
+ * Fetches price comparisons for a restaurant (MongoDB -> Supabase -> demo fallback in dev).
  */
 export async function getPriceComparisonsDb(restaurantId: string): Promise<DishPriceComparison[]> {
+  if (isMongoConfigured()) {
+    const mongoComparisons = await findPriceComparisonsByRestaurant(restaurantId);
+    if (mongoComparisons.length > 0 || process.env.NODE_ENV === "production") {
+      return mongoComparisons;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -319,6 +340,16 @@ export async function getPriceComparisonsDb(restaurantId: string): Promise<DishP
  * Fetches price breakdown rows for restaurant general meal comparison.
  */
 export async function getPriceRowsDb(restaurantId: string): Promise<PriceRow[]> {
+  if (isMongoConfigured()) {
+    const comparisons = await findPriceComparisonsByRestaurant(restaurantId);
+    if (comparisons.length > 0 && comparisons[0].rows.length > 0) {
+      return comparisons[0].rows;
+    }
+    if (process.env.NODE_ENV === "production") {
+      return [];
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const comparisons = await getPriceComparisonsDb(restaurantId);
@@ -336,7 +367,14 @@ export async function getPriceRowsDb(restaurantId: string): Promise<PriceRow[]> 
 /**
  * Fetches active deals from database or fallback.
  */
-export async function getDealsDb(): Promise<Deal[]> {
+export async function getDealsDb(options: { includeExpired?: boolean } = {}): Promise<Deal[]> {
+  if (isMongoConfigured()) {
+    const mongoDeals = await findPublicDeals({ includeExpired: options.includeExpired });
+    if (mongoDeals.length > 0 || process.env.NODE_ENV === "production") {
+      return mongoDeals;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -365,6 +403,13 @@ export async function getDealsDb(): Promise<Deal[]> {
  * Fetches reviews for a restaurant.
  */
 export async function getReviewsDb(restaurantId: string): Promise<Review[]> {
+  if (isMongoConfigured()) {
+    const mongoReviews = await findReviewsByRestaurant(restaurantId);
+    if (mongoReviews.length > 0 || process.env.NODE_ENV === "production") {
+      return mongoReviews;
+    }
+  }
+
   if (isSupabaseConfigured()) {
     try {
       const supabase = getPublicSupabaseClient();
@@ -400,7 +445,10 @@ export async function getReviewsDb(restaurantId: string): Promise<Review[]> {
 export async function getAdminMetrics() {
   if (isMongoConfigured()) {
     try {
-      const all = await getAllAdminRestaurants();
+      const [all, counts] = await Promise.all([
+        getAllAdminRestaurants(),
+        getContentCollectionCounts(),
+      ]);
       const published = all.filter((r) => r.published && r.active).length;
       const draft = all.filter((r) => !r.published).length;
       const archived = all.filter((r) => !r.active).length;
@@ -410,8 +458,8 @@ export async function getAdminMetrics() {
         publishedRestaurants: published,
         draftRestaurants: draft,
         archivedRestaurants: archived,
-        totalMenuItems: demoMenuItems.length,
-        activeDeals: demoDeals.length,
+        totalMenuItems: counts.menuItemsCount,
+        activeDeals: counts.dealsCount,
         expiredDeals: 0,
         isDatabaseConnected: true,
       };
