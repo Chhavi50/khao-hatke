@@ -1,20 +1,27 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Scale } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useCompare } from "@/components/compare-provider";
-import { getRestaurantsForComparison, getRestaurants, fetchRestaurantsByIds, getRestaurantById } from "@/lib/data";
-import { getBestMatch } from "@/services/compare";
-import { ComparisonTable } from "@/components/comparison-table";
+import { getBestValueAnalysis } from "@/services/compare";
+import { CompareHeader } from "@/components/compare-header";
+import { CompareStatusNotices } from "@/components/compare-status-notices";
+import { CompareEmptyState, CompareSimilarSuggestions } from "@/components/compare-empty-state";
 import { BestMatchCard } from "@/components/best-match-card";
-import { RestaurantCard } from "@/components/restaurant-card";
-import { Button } from "@/components/ui/button";
-import { MAX_COMPARE, type Restaurant } from "@/types";
+import { ComparisonTable } from "@/components/comparison-table";
+import { CostCalculatorCard } from "@/components/cost-calculator-card";
+import { CustomDishComparison } from "@/components/custom-dish-comparison";
+import { MAX_COMPARE, type CompareBundleItem, type Restaurant } from "@/types";
 
 export default function ComparePage() {
   const { selectedIds, addToCompare, removeFromCompare, clearCompare } = useCompare();
-  const [resolvedDynamic, setResolvedDynamic] = useState<Restaurant[]>([]);
+
+  const [bundles, setBundles] = useState<CompareBundleItem[]>([]);
+  const [availableRestaurants, setAvailableRestaurants] = useState<Restaurant[]>([]);
+  const [missingIds, setMissingIds] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   // Automatically stage any restaurant requested via URL e.g. /compare?add=r3
   useEffect(() => {
@@ -26,113 +33,103 @@ export default function ComparePage() {
     }
   }, [selectedIds, addToCompare]);
 
-  // Asynchronously resolve any dynamic/Google Places restaurants in comparison list
-  useEffect(() => {
-    let active = true;
-    const missing = selectedIds.filter((id) => !getRestaurantById(id));
-    if (missing.length > 0) {
-      fetchRestaurantsByIds(missing).then((fetched) => {
-        if (active && fetched.length > 0) {
-          setResolvedDynamic((prev) => {
-            const map = new Map(prev.map((r) => [r.id, r]));
-            for (const r of fetched) map.set(r.id, r);
-            return Array.from(map.values());
-          });
-        }
-      });
+  const loadComparisonData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const query = new URLSearchParams();
+      if (selectedIds.length > 0) query.set("ids", selectedIds.join(","));
+      query.set("options", "true");
+
+      const res = await fetch(`/api/compare?${query.toString()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error("Could not load live comparison data.");
+
+      const data = (await res.json()) as {
+        items?: CompareBundleItem[];
+        missingIds?: string[];
+        availableRestaurants?: Restaurant[];
+      };
+
+      setBundles(data.items || []);
+      setMissingIds(data.missingIds || []);
+      setAvailableRestaurants(data.availableRestaurants || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load comparison data.");
+    } finally {
+      setIsLoading(false);
     }
-    return () => {
-      active = false;
-    };
   }, [selectedIds]);
 
-  const restaurants = useMemo(() => {
-    const staticResolved = getRestaurantsForComparison(selectedIds);
-    const dynamicMap = new Map(resolvedDynamic.map((r) => [r.id, r]));
-    return selectedIds
-      .map((id) => staticResolved.find((r) => r.id === id) ?? dynamicMap.get(id))
-      .filter((r): r is Restaurant => r !== undefined);
-  }, [selectedIds, resolvedDynamic]);
-  const bestMatch = useMemo(() => getBestMatch(restaurants), [restaurants]);
-  const suggestions = useMemo(() => getRestaurants().slice(0, 3), []);
+  useEffect(() => {
+    void loadComparisonData();
+  }, [loadComparisonData]);
+
+  const restaurants = useMemo(() => bundles.map((b) => b.restaurant), [bundles]);
+  const bestValue = useMemo(() => getBestValueAnalysis(bundles), [bundles]);
+  const suggestions = useMemo(() => availableRestaurants.slice(0, 3), [availableRestaurants]);
+
+  const addableOptions = useMemo(() => {
+    const currentSet = new Set(restaurants.flatMap((r) => [r.id, r.slug].filter(Boolean)));
+    return availableRestaurants.filter((r) => !currentSet.has(r.id) && !currentSet.has(r.slug));
+  }, [availableRestaurants, restaurants]);
 
   const quickComparables = useMemo(() => {
     if (restaurants.length !== 1) return [];
     const current = restaurants[0];
-    return getRestaurants()
-      .filter(
-        (r) =>
-          r.id !== current.id &&
-          (r.category === current.category || r.cuisines.some((c) => current.cuisines.includes(c)))
-      )
+    return addableOptions
+      .filter((r) => r.category === current.category || r.cuisines.some((c) => current.cuisines.includes(c)))
       .slice(0, 2);
-  }, [restaurants]);
+  }, [restaurants, addableOptions]);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-      <div className="max-w-2xl">
-        <h1 className="font-display text-3xl font-bold tracking-tight text-ink sm:text-4xl">
-          {restaurants.length === 0 ? "Compare before you decide." : "Side-by-side comparison"}
-        </h1>
-        <p className="mt-2 text-ink-soft">
-          {restaurants.length === 0
-            ? "Add restaurants to see prices, ratings, deals and details side-by-side."
-            : restaurants.length === 1
-            ? "1 place staged. Add at least one more restaurant to unlock comparative savings."
-            : `Comparing ${restaurants.length} of a maximum ${MAX_COMPARE} places.`}
-        </p>
-      </div>
+      <CompareHeader
+        restaurantsCount={restaurants.length}
+        addableOptions={addableOptions}
+        onAddRestaurant={addToCompare}
+      />
 
-      {restaurants.length === 0 ? (
-        <div className="mt-8 flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">
-          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/10 text-chili shadow-glow-orange">
-            <Scale className="h-6 w-6" />
-          </span>
-          <p className="mt-4 max-w-sm text-sm text-ink-soft">
-            Tap &ldquo;Compare&rdquo; on any restaurant card to stage it here side-by-side — try one of these to start:
-          </p>
-          <div className="mt-6 grid w-full max-w-3xl grid-cols-1 gap-5 text-left sm:grid-cols-3">
-            {suggestions.map((r) => (
-              <RestaurantCard key={r.id} restaurant={r} />
-            ))}
-          </div>
-          <Link href="/restaurants" className="orange-glow-btn mt-6 inline-flex items-center justify-center rounded-full px-6 py-3 text-xs font-bold text-white shadow-glow-orange">
-            Browse Restaurants
-          </Link>
+      <CompareStatusNotices
+        missingIds={missingIds}
+        onRemoveMissingIds={(ids) => ids.forEach((id) => removeFromCompare(id))}
+        error={error}
+        onRetry={() => void loadComparisonData()}
+      />
+
+      {isLoading ? (
+        <div className="mt-10 flex flex-col items-center justify-center rounded-3xl border border-white/10 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">
+          <Loader2 className="h-6 w-6 animate-spin text-chili" />
+          <p className="mt-3 text-sm text-ink-soft">Loading live MongoDB comparison data...</p>
         </div>
+      ) : restaurants.length === 0 ? (
+        <CompareEmptyState suggestions={suggestions} />
       ) : (
         <div className="mt-8 space-y-8">
-          {bestMatch && restaurants.length > 1 && <BestMatchCard match={bestMatch} />}
+          {bestValue && restaurants.length > 1 && <BestMatchCard match={bestValue} />}
 
-          <ComparisonTable restaurants={restaurants} onRemove={removeFromCompare} />
+          <ComparisonTable
+            restaurants={restaurants}
+            bundles={bundles}
+            onRemove={removeFromCompare}
+            bestValueId={bestValue?.restaurant.id}
+          />
+
+          <CostCalculatorCard bundles={bundles} />
+
+          <CustomDishComparison bundles={bundles} />
 
           {restaurants.length === 1 && quickComparables.length > 0 && (
-            <div className="rounded-3xl border border-white/10 bg-[#16120E]/80 p-5 backdrop-blur-md">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h3 className="font-display text-sm font-bold text-ink">
-                  💡 Compare {restaurants[0]?.name} with a similar {restaurants[0]?.category}:
-                </h3>
-                <Link href="/restaurants" className="text-xs font-semibold text-chili hover:underline">
-                  Browse all places →
-                </Link>
-              </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {quickComparables.map((r) => (
-                  <RestaurantCard key={r.id} restaurant={r} />
-                ))}
-              </div>
-            </div>
+            <CompareSimilarSuggestions
+              currentRestaurant={restaurants[0]}
+              quickComparables={quickComparables}
+            />
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link href="/restaurants" className="text-sm font-semibold text-chili hover:underline">
               {restaurants.length < MAX_COMPARE ? "Add another restaurant →" : "Manage your restaurants →"}
             </Link>
-            <button
-              type="button"
-              onClick={clearCompare}
-              className="text-sm font-semibold text-ink-soft hover:text-ink"
-            >
+            <button type="button" onClick={clearCompare} className="text-sm font-semibold text-ink-soft hover:text-ink">
               Clear comparison
             </button>
           </div>

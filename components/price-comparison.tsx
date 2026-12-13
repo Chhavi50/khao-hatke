@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { formatINR } from "@/lib/utils";
-import type { DishPriceComparison, OrderType, PriceRow, PriceVerificationStatus } from "@/types";
+import { resolvePriceProvenance } from "@/services/cost-calculator";
+import type { DishPriceComparison, OrderType, PriceRow } from "@/types";
 import { Utensils, Bike, ShoppingBag, Info, CheckCircle2, Clock, Scale } from "lucide-react";
 
 interface PriceComparisonProps {
@@ -27,43 +28,36 @@ function OrderTypeIcon({ type }: { type: OrderType }) {
   }
 }
 
-function VerificationBadge({ status }: { status: PriceVerificationStatus }) {
-  switch (status) {
-    case "verified_menu":
+function VerificationBadge({ row }: { row: PriceRow }) {
+  const provenance = resolvePriceProvenance(row);
+  const titleText = `${provenance.source} · ${provenance.freshness.freshnessLabel}`;
+  switch (provenance.status) {
+    case "verified":
       return (
         <span
-          title="Directly verified from restaurant's physical menu card"
+          title={titleText}
           className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400"
         >
-          <CheckCircle2 className="h-3 w-3 text-emerald-400" /> In-Store Menu
-        </span>
-      );
-    case "verified_manual":
-      return (
-        <span
-          title="Manually confirmed by Khao Hatke team"
-          className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-300"
-        >
-          <CheckCircle2 className="h-3 w-3 text-sky-400" /> Verified Entry
+          <CheckCircle2 className="h-3 w-3 text-emerald-400" /> {provenance.label}
         </span>
       );
     case "estimated":
       return (
         <span
-          title="Estimated based on regional dish averages"
+          title={titleText}
           className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300"
         >
-          Estimated Average
+          {provenance.label}
         </span>
       );
-    case "demo_simulated":
+    case "indicative":
     default:
       return (
         <span
-          title="Simulated aggregator delivery model for demonstration. Not a live quote."
+          title={titleText}
           className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-stone-400"
         >
-          Simulated (Demo)
+          {provenance.label}
         </span>
       );
   }
@@ -397,7 +391,7 @@ export function PriceComparison({
 
                   {/* Verification Status & Date */}
                   <td className="px-4 py-3">
-                    <VerificationBadge status={row.verificationStatus} />
+                    <VerificationBadge row={row} />
                     <p className="mt-1 flex items-center gap-1 text-[10px] text-ink-soft">
                       <Clock className="h-2.5 w-2.5" />
                       {row.lastUpdated}
@@ -435,7 +429,7 @@ export function PriceComparison({
                     )}
                   </div>
                   <div className="mt-1">
-                    <VerificationBadge status={row.verificationStatus} />
+                    <VerificationBadge row={row} />
                   </div>
                 </div>
 
