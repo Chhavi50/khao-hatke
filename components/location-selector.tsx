@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { MapPin, ChevronDown } from "lucide-react";
 
-const CITIES = ["Chandigarh", "Mohali", "Panchkula", "Delhi"];
+const CITIES = ["All Cities", "Chandigarh", "Mohali", "Panchkula", "Delhi"];
 
 interface LocationSelectorProps {
   value?: string;

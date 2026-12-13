@@ -1,28 +1,25 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MapPin, Clock, Star, Phone, Globe } from "lucide-react";
-import {
-  getSimilarRestaurants,
-  getRestaurants,
-} from "@/lib/data";
+import { MapPin, Clock, Star, Phone, Globe, Tag, Utensils, ShoppingBag, Bike } from "lucide-react";
 import {
   getMenuItemsDb,
   getReviewsDb,
   getPriceRowsDb,
   getPriceComparisonsDb,
 } from "@/lib/db/restaurants";
-import { getRestaurantByIdOrSlug } from "@/services/places-provider";
-import { findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
+import { discoverPublishedRestaurants, findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
+import { findPublicDeals } from "@/lib/db-deals";
 import { RestaurantGallery } from "@/components/restaurant-gallery";
 import { RestaurantActions } from "@/components/restaurant-actions";
 import { MenuItemCard } from "@/components/menu-item-card";
-import { ReviewCard } from "@/components/review-card";
+import { RestaurantReviewsSection } from "@/components/restaurant-reviews-section";
 import { PriceComparison } from "@/components/price-comparison";
 import { RestaurantCard } from "@/components/restaurant-card";
 import { DataSourceBadge } from "@/components/data-source-badge";
-import { priceTier } from "@/lib/utils";
-import type { MenuCategory } from "@/types";
+import { formatINR, priceTier } from "@/lib/utils";
+import type { MenuCategory, OrderType } from "@/types";
 
 // Force dynamic rendering: Google Place IDs (gp_*) are resolved at request time
 // and cannot be statically pre-generated at build. Demo restaurant slugs still work normally.
@@ -30,8 +27,10 @@ export const dynamic = "force-dynamic";
 
 const MENU_ORDER: MenuCategory[] = ["Starters", "Main Course", "Pizza", "Burgers", "Beverages", "Desserts"];
 
+const getCachedRestaurant = cache((id: string) => findPublishedRestaurantByIdOrSlug(id));
+
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));
+  const restaurant = await getCachedRestaurant(params.id);
   if (!restaurant) {
     return { title: "Restaurant Not Found | Khao Hatke" };
   }
@@ -42,21 +41,42 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 }
 
 export default async function RestaurantDetailPage({ params }: { params: { id: string } }) {
-  const restaurant = (await findPublishedRestaurantByIdOrSlug(params.id)) ?? (await getRestaurantByIdOrSlug(params.id));
+  const restaurant = await getCachedRestaurant(params.id);
   if (!restaurant) notFound();
 
-  const menu = await getMenuItemsDb(restaurant.id);
+  const dealLookupIds = restaurant.slug ? [restaurant.id, restaurant.slug] : [restaurant.id];
+
+  const [menu, restaurantReviews, priceRows, dishComparisons, activeDeals, cityDiscovery] =
+    await Promise.all([
+      getMenuItemsDb(restaurant.id),
+      getReviewsDb(restaurant.id),
+      getPriceRowsDb(restaurant.id),
+      getPriceComparisonsDb(restaurant.id),
+      findPublicDeals({ includeExpired: false, restaurantIds: dealLookupIds }).catch(() => []),
+      discoverPublishedRestaurants({ city: restaurant.city, limit: 8 }).catch(() => ({
+        restaurants: [],
+      })),
+    ]);
+
   const popularDishes = menu.filter((m) => m.popular).length > 0 ? menu.filter((m) => m.popular) : menu.slice(0, 3);
-  const restaurantReviews = await getReviewsDb(restaurant.id);
-  const priceRows = await getPriceRowsDb(restaurant.id);
-  const dishComparisons = await getPriceComparisonsDb(restaurant.id);
-  const rawSimilar = getSimilarRestaurants(restaurant.id, 4);
-  const similar =
-    rawSimilar.length > 0
-      ? rawSimilar
-      : getRestaurants()
-          .filter((r) => r.id !== restaurant.id && r.city.toLowerCase() === restaurant.city.toLowerCase())
-          .slice(0, 4);
+  const similar = cityDiscovery.restaurants
+    .filter((r) => r.id !== restaurant.id)
+    .slice(0, 4);
+
+  const supportedChannels = new Set<OrderType>();
+  if (restaurant.serviceModes?.dineIn) supportedChannels.add("dine-in");
+  if (restaurant.serviceModes?.takeaway) supportedChannels.add("takeaway");
+  if (restaurant.serviceModes?.delivery) supportedChannels.add("delivery");
+  if (restaurant.features?.some((f) => f.toLowerCase() === "dine-in")) supportedChannels.add("dine-in");
+  if (restaurant.features?.some((f) => f.toLowerCase() === "delivery")) supportedChannels.add("delivery");
+  for (const row of priceRows) {
+    if (row.isAvailable !== false) supportedChannels.add(row.orderType);
+  }
+  for (const dish of dishComparisons) {
+    for (const row of dish.rows || []) {
+      if (row.isAvailable !== false) supportedChannels.add(row.orderType);
+    }
+  }
 
   const menuByCategory = MENU_ORDER.map((cat) => ({
     category: cat,
@@ -137,9 +157,8 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
             <span className="flex items-center gap-1">
               <MapPin className="h-4 w-4" />
               {restaurant.address}
-              {typeof restaurant.distanceKm === "number" && restaurant.distanceKm > 0
-                ? ` · ${restaurant.distanceKm.toFixed(1)} km away`
-                : ""}
+              {restaurant.locality ? `, ${restaurant.locality}` : ""}
+              {restaurant.city ? `, ${restaurant.city}` : ""}
             </span>
             <span className="flex items-center gap-1">
               <Clock className="h-4 w-4" />
@@ -202,10 +221,7 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
           { label: "Cuisine", value: restaurant.cuisines.join(" • ") },
           {
             label: "Distance",
-            value:
-              typeof restaurant.distanceKm === "number" && restaurant.distanceKm > 0
-                ? `${restaurant.distanceKm.toFixed(1)} km`
-                : "Location based",
+            value: restaurant.coordinates ? "GPS ready" : "Location unlisted",
           },
           { label: "Hours", value: restaurant.openNow ? "Open now" : "Closed" },
         ].map((block) => (
@@ -248,6 +264,97 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
               </span>
             ))}
           </div>
+        )}
+
+        {/* Supported Dining Channels */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-ink-soft">
+            Supported Channels:
+          </span>
+          {supportedChannels.size > 0 ? (
+            <>
+              {supportedChannels.has("dine-in") && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300">
+                  <Utensils className="h-3 w-3" /> Dine-in
+                </span>
+              )}
+              {supportedChannels.has("takeaway") && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
+                  <ShoppingBag className="h-3 w-3" /> Takeaway
+                </span>
+              )}
+              {supportedChannels.has("delivery") && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-3 py-1 text-xs font-semibold text-sky-300">
+                  <Bike className="h-3 w-3" /> Delivery
+                </span>
+              )}
+            </>
+          ) : (
+            <span className="text-xs text-ink-soft">Channel support not specified</span>
+          )}
+        </div>
+      </section>
+
+      {/* Active Deals from MongoDB */}
+      <section className="mt-10">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-bold text-ink">Active deals</h2>
+          <Link href="/deals" className="text-xs font-semibold text-chili hover:underline">
+            Browse all deals →
+          </Link>
+        </div>
+        {activeDeals.length > 0 ? (
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {activeDeals.map((deal) => {
+              const savingsPct =
+                deal.originalPrice > 0
+                  ? Math.round(((deal.originalPrice - deal.currentPrice) / deal.originalPrice) * 100)
+                  : 0;
+              return (
+                <div
+                  key={deal.id}
+                  className="rounded-2xl border border-white/10 bg-[#16120E]/85 p-4 backdrop-blur-md"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-semibold text-ink">{deal.title}</p>
+                      <p className="mt-0.5 text-xs text-ink-soft">
+                        {deal.platform}
+                        {deal.couponCode ? ` · Code: ${deal.couponCode}` : ""}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold text-stone-300">
+                      {deal.priceSource === "verified"
+                        ? "Verified"
+                        : deal.priceSource === "demo_simulated"
+                        ? "Demo Simulated"
+                        : "Estimated"}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <span className="price-mono text-lg font-bold text-chili">
+                      {formatINR(deal.currentPrice)}
+                    </span>
+                    <span className="price-mono text-xs text-ink-soft line-through">
+                      {formatINR(deal.originalPrice)}
+                    </span>
+                    {savingsPct > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-chili/15 px-2 py-0.5 text-[11px] font-bold text-chili">
+                        <Tag className="h-3 w-3" /> {savingsPct}% OFF
+                      </span>
+                    )}
+                  </div>
+                  {deal.terms && (
+                    <p className="mt-2 text-[11px] text-ink-soft">{deal.terms}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-ink-soft">
+            No active deals are currently published for this restaurant.
+          </p>
         )}
       </section>
 
@@ -399,20 +506,11 @@ export default async function RestaurantDetailPage({ params }: { params: { id: s
             </div>
           </div>
 
-          <div className="space-y-3">
-            {restaurantReviews.length > 0 ? (
-              restaurantReviews.map((r) => <ReviewCard key={r.id} review={r} />)
-            ) : (
-              <div className="rounded-2xl border border-dashed border-white/15 bg-white/5 p-8 text-center text-sm text-ink-soft">
-                <p>No verified customer reviews logged in Khao Hatke for this venue yet.</p>
-                <p className="mt-1 text-xs">
-                  {restaurant.listingSource === "google_places"
-                    ? `Public Google rating: ${restaurant.rating.toFixed(1)} ⭐ based on ${restaurant.reviewCount} user ratings.`
-                    : `Total rating: ${restaurant.rating.toFixed(1)} ⭐ based on ${restaurant.reviewCount} ratings.`}
-                </p>
-              </div>
-            )}
-          </div>
+          <RestaurantReviewsSection
+            restaurantId={restaurant.id}
+            restaurantSlug={restaurant.slug}
+            initialReviews={restaurantReviews}
+          />
         </div>
       </section>
 

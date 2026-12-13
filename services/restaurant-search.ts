@@ -37,6 +37,12 @@ export const DISTANCE_OPTIONS = [
   { key: 10, label: "Under 10 km" },
 ];
 
+export const SERVICE_MODE_OPTIONS: { key: "dine-in" | "takeaway" | "delivery"; label: string }[] = [
+  { key: "dine-in", label: "Dine-in" },
+  { key: "takeaway", label: "Takeaway" },
+  { key: "delivery", label: "Delivery" },
+];
+
 export const MAX_SEARCH_LENGTH = 80;
 
 /** Empty search is valid (show everything). Non-empty queries need a letter. */
@@ -73,6 +79,13 @@ export function getActiveFilterChips(filters: RestaurantFilters): ActiveFilterCh
     const option = DISTANCE_OPTIONS.find((d) => d.key === filters.maxDistanceKm);
     chips.push({ id: "distance", label: option?.label ?? `Under ${filters.maxDistanceKm} km` });
   }
+  filters.serviceModes?.forEach((mode) => {
+    const opt = SERVICE_MODE_OPTIONS.find((m) => m.key === mode);
+    chips.push({ id: `mode:${mode}`, label: opt?.label ?? mode });
+  });
+  if (filters.area?.trim()) {
+    chips.push({ id: "area", label: `Area: ${filters.area.trim()}` });
+  }
   if (filters.openNow) chips.push({ id: "openNow", label: "Open Now" });
   if (filters.offersOnly) chips.push({ id: "offersOnly", label: "Deals Available" });
   if (filters.vegOnly) chips.push({ id: "vegOnly", label: "Vegetarian" });
@@ -101,6 +114,13 @@ export function removeFilterChip(filters: RestaurantFilters, chipId: string): Re
       return { ...filters, minRating: null };
     case "distance":
       return { ...filters, maxDistanceKm: null };
+    case "mode":
+      return {
+        ...filters,
+        serviceModes: (filters.serviceModes ?? []).filter((m) => m !== value),
+      };
+    case "area":
+      return { ...filters, area: "" };
     case "openNow":
       return { ...filters, openNow: false };
     case "offersOnly":
@@ -228,6 +248,25 @@ export function parseDiscoveryStateFromUrl(params: URLSearchParams): {
     }
   }
 
+  // Parse dining channels (dine-in, takeaway, delivery)
+  const modeParam = params.get("mode");
+  if (modeParam) {
+    modeParam.split(",").forEach((m) => {
+      const clean = m.trim().toLowerCase();
+      if (clean === "dine-in" || clean === "takeaway" || clean === "delivery") {
+        if (!filters.serviceModes.includes(clean)) {
+          filters.serviceModes.push(clean);
+        }
+      }
+    });
+  }
+
+  // Parse area / locality
+  const areaParam = params.get("area");
+  if (areaParam && areaParam.trim()) {
+    filters.area = areaParam.trim();
+  }
+
   // Parse boolean toggles
   const vegParam = params.get("veg");
   if (vegParam === "true" || vegParam === "1") filters.vegOnly = true;
@@ -289,6 +328,12 @@ export function serializeDiscoveryStateToUrl(
   }
   if (filters.maxDistanceKm !== null) {
     params.set("distance", filters.maxDistanceKm.toString());
+  }
+  if (filters.serviceModes && filters.serviceModes.length > 0) {
+    params.set("mode", filters.serviceModes.join(","));
+  }
+  if (filters.area && filters.area.trim()) {
+    params.set("area", filters.area.trim());
   }
   if (filters.vegOnly) params.set("veg", "true");
   if (filters.openNow) params.set("open", "true");
@@ -441,25 +486,45 @@ export function sortRestaurants(list: Restaurant[], sortKey: SortKey): Restauran
       });
     case "lowest-price":
       return sorted.sort((a, b) => {
-        const priceA = a.bestPrice ?? a.priceForTwo ?? Infinity;
-        const priceB = b.bestPrice ?? b.priceForTwo ?? Infinity;
+        const priceA =
+          typeof a.bestPrice === "number" && a.bestPrice > 0
+            ? a.bestPrice
+            : typeof a.priceForTwo === "number" && a.priceForTwo > 0
+            ? a.priceForTwo
+            : Infinity;
+        const priceB =
+          typeof b.bestPrice === "number" && b.bestPrice > 0
+            ? b.bestPrice
+            : typeof b.priceForTwo === "number" && b.priceForTwo > 0
+            ? b.priceForTwo
+            : Infinity;
         return priceA - priceB;
       });
     case "highest-rated":
-      return sorted.sort((a, b) => b.rating - a.rating);
+      return sorted.sort((a, b) => {
+        const rA = typeof a.rating === "number" && a.rating > 0 ? a.rating : -1;
+        const rB = typeof b.rating === "number" && b.rating > 0 ? b.rating : -1;
+        return rB - rA;
+      });
     case "nearest":
       return sorted.sort((a, b) => {
-        const distA = a.distanceKm !== null && a.distanceKm !== undefined ? a.distanceKm : Infinity;
-        const distB = b.distanceKm !== null && b.distanceKm !== undefined ? b.distanceKm : Infinity;
+        const distA = typeof a.distanceKm === "number" && Number.isFinite(a.distanceKm) ? a.distanceKm : Infinity;
+        const distB = typeof b.distanceKm === "number" && Number.isFinite(b.distanceKm) ? b.distanceKm : Infinity;
         return distA - distB;
       });
     case "most-popular":
-      return sorted.sort((a, b) => b.reviewCount - a.reviewCount);
+      return sorted.sort((a, b) => {
+        const revA = typeof a.reviewCount === "number" && a.reviewCount > 0 ? a.reviewCount : -1;
+        const revB = typeof b.reviewCount === "number" && b.reviewCount > 0 ? b.reviewCount : -1;
+        return revB - revA;
+      });
     case "recommended":
     default:
       // Recommended = a light blend of rating and popularity.
-      return sorted.sort(
-        (a, b) => b.rating * Math.log10(b.reviewCount + 10) - a.rating * Math.log10(a.reviewCount + 10)
-      );
+      return sorted.sort((a, b) => {
+        const sA = typeof a.rating === "number" && a.rating > 0 ? a.rating * Math.log10(Math.max(a.reviewCount || 0, 0) + 10) : -1;
+        const sB = typeof b.rating === "number" && b.rating > 0 ? b.rating * Math.log10(Math.max(b.reviewCount || 0, 0) + 10) : -1;
+        return sB - sA;
+      });
   }
 }
