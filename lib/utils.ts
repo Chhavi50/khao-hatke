@@ -14,6 +14,21 @@ export function formatINR(amount: number) {
   }).format(amount);
 }
 
+/** Returns the positive savings between a listed price and best price, or 0 if unavailable. */
+export function getListedSavings(
+  listedPrice: number | null | undefined,
+  bestPrice: number | null | undefined
+): number {
+  if (
+    typeof listedPrice === "number" &&
+    typeof bestPrice === "number" &&
+    listedPrice > bestPrice
+  ) {
+    return listedPrice - bestPrice;
+  }
+  return 0;
+}
+
 /** Converts a price-for-two figure into a ₹ / ₹₹ / ₹₹₹ tier symbol or unlisted label. */
 export function priceTier(priceForTwo: number | null | undefined): string {
   if (priceForTwo === null || priceForTwo === undefined || !Number.isFinite(priceForTwo) || priceForTwo <= 0) {
