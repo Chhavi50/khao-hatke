@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOtpVerificationsCollection, getUsersCollection, withTimeout } from "@/lib/mongodb";
+import {
+  getOtpVerificationsCollection,
+  getUsersCollection,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import {
   clearUserSessionCookie,
   hashPassword,
@@ -44,7 +49,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Passwords do not match." }, { status: 400 });
     }
 
-    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
+    const otps = await withTimeout(getOtpVerificationsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const otpRecord = await otps.findOne({
       id: tokenCheck.otpId,
       email: tokenCheck.email,
@@ -60,7 +65,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const users = await withTimeout(getUsersCollection(), 4000);
+    const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const newPasswordHash = await hashPassword(newPassword);
     const nowIso = new Date().toISOString();
 

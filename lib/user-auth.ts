@@ -2,7 +2,12 @@ import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { getUsersCollection, isMongoConfigured, withTimeout } from "@/lib/mongodb";
+import {
+  getUsersCollection,
+  isMongoConfigured,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import type { OtpPurpose, PublicUser, UserDocument, UserRole } from "@/types/auth";
 
 if (typeof window !== "undefined") {
@@ -345,7 +350,7 @@ export async function getAuthenticatedUser(request?: NextRequest): Promise<Publi
 
   if (isMongoConfigured()) {
     try {
-      const users = await withTimeout(getUsersCollection(), 3500);
+      const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
       const user = await users.findOne({ id: payload.userId });
       if (!user || !user.isVerified || user.tokenVersion !== payload.tokenVersion) {
         return null;

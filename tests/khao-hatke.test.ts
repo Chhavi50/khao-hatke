@@ -14,6 +14,7 @@ vi.mock("@/lib/email", () => ({
 }));
 
 import {
+  getDbName,
   getMongoClient,
   getMongoDb,
   getOtpVerificationsCollection,
@@ -91,6 +92,21 @@ describe("Khao Hatke Core Integration & Auth Tests", () => {
     const db = await getMongoDb();
     const pingResult = await db.command({ ping: 1 });
     expect(pingResult.ok).toBe(1);
+  });
+
+  it("uses the project database name when MONGODB_DB is not set", () => {
+    const previousDbName = process.env.MONGODB_DB;
+    delete process.env.MONGODB_DB;
+
+    try {
+      expect(getDbName()).toBe("khao-hatke");
+    } finally {
+      if (previousDbName === undefined) {
+        delete process.env.MONGODB_DB;
+      } else {
+        process.env.MONGODB_DB = previousDbName;
+      }
+    }
   });
 
   it("3. Signup rejects an invalid email", async () => {
