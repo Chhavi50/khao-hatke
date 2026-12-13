@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 
 const COLUMNS = [
   {
@@ -17,7 +18,6 @@ const COLUMNS = [
       { label: "About Khao Hatke", href: "/about" },
       { label: "How it works", href: "/#how-it-works" },
       { label: "Contact", href: "/contact" },
-      { label: "Admin Console", href: "/admin/login" },
     ],
   },
   {
@@ -37,12 +37,15 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
           <div className="col-span-2 md:col-span-1">
-            <div className="flex items-center gap-2">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-chili to-amber-500 text-base shadow-glow-orange text-white">
-                🍛
-              </span>
-              <span className="font-display text-xl font-extrabold text-ink">Khao Hatke</span>
-            </div>
+            <Link href="/" aria-label="Khao Hatke Home" className="inline-block transition-opacity hover:opacity-90">
+              <Image
+                src="/images/khao-hatke-logo.png"
+                alt="Khao Hatke"
+                width={202}
+                height={185}
+                className="h-16 w-auto object-contain"
+              />
+            </Link>
             <p className="mt-3 max-w-xs text-xs sm:text-sm text-ink-soft leading-relaxed">
               Find food. Compare deals. Eat better. Transparent price intelligence across Chandigarh, Mohali, Panchkula &amp; Delhi.
             </p>
@@ -56,11 +59,7 @@ export function Footer() {
                   <li key={link.label}>
                     <Link
                       href={link.href}
-                      className={`text-xs sm:text-sm transition-colors ${
-                        link.href === "/admin/login"
-                          ? "text-amber-500/80 hover:text-amber-400 font-medium"
-                          : "text-ink-soft hover:text-chili"
-                      }`}
+                      className="text-xs sm:text-sm text-ink-soft transition-colors hover:text-chili"
                     >
                       {link.label}
                     </Link>

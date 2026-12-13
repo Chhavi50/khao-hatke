@@ -10,8 +10,7 @@
     "db:test": "node scripts/test-db-connection.mjs",
     "db:seed": "node scripts/seed-mongodb.mjs",
     "db:seed:dry": "node scripts/seed-mongodb.mjs --dry-run",
-    "supabase:test": "node scripts/test-supabase-connection.mjs",
-    "admin:hash": "node scripts/generate-admin-hash.mjs"
+    "supabase:test": "node scripts/test-supabase-connection.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

@@ -1,22 +1,33 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   authenticateUserAccount,
+  CSRF_COOKIE_NAME,
+  generateCsrfToken,
+  getClientIp,
+  normalizeEmail,
+  SESSION_PERSISTENT_MAX_AGE_SECONDS,
   signUserSessionToken,
   USER_COOKIE_NAME,
+  validateEmailFormat,
+  verifySameOrigin,
 } from "@/lib/user-auth";
-import { checkRateLimit, recordFailedLogin, resetLoginAttempts } from "@/lib/admin-auth";
+import { checkRateLimit, recordFailedLogin, resetLoginAttempts } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
-    const rateKey = `user:${ip}`;
-    const rateCheck = await checkRateLimit(rateKey);
-    if (!rateCheck.allowed) {
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json({ error: "Cross-origin request blocked." }, { status: 403 });
+    }
+
+    const ip = getClientIp(request);
+    const ipRateKey = `user_ip:${ip}`;
+    const ipRateCheck = await checkRateLimit(ipRateKey);
+    if (!ipRateCheck.allowed) {
       return NextResponse.json(
         {
-          error: `Too many failed login attempts. Please wait ${rateCheck.retryAfterSeconds} seconds.`,
+          error: `Too many failed login attempts. Please wait ${ipRateCheck.retryAfterSeconds} seconds.`,
         },
         { status: 429 }
       );
@@ -27,19 +38,40 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid request payload." }, { status: 400 });
     }
 
-    const { email, password } = body as { email?: unknown; password?: unknown };
+    const { email, password, rememberMe } = body as {
+      email?: unknown;
+      password?: unknown;
+      rememberMe?: unknown;
+    };
     if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
       return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
     }
 
-    const user = await authenticateUserAccount(email, password);
+    if (validateEmailFormat(email)) {
+      return NextResponse.json({ error: "Please enter a valid email address." }, { status: 400 });
+    }
+
+    const normalizedEmail = normalizeEmail(email);
+    const emailRateKey = `user_email:${normalizedEmail}`;
+    const emailRateCheck = await checkRateLimit(emailRateKey);
+    if (!emailRateCheck.allowed) {
+      return NextResponse.json(
+        {
+          error: `Too many failed login attempts. Please wait ${emailRateCheck.retryAfterSeconds} seconds.`,
+        },
+        { status: 429 }
+      );
+    }
+
+    const user = await authenticateUserAccount(normalizedEmail, password);
     if (!user) {
-      await recordFailedLogin(rateKey);
+      await Promise.all([recordFailedLogin(ipRateKey), recordFailedLogin(emailRateKey)]);
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
     }
 
-    await resetLoginAttempts(rateKey);
-    const token = signUserSessionToken(user);
+    await Promise.all([resetLoginAttempts(ipRateKey), resetLoginAttempts(emailRateKey)]);
+    const shouldRemember = rememberMe !== false;
+    const token = signUserSessionToken(user, shouldRemember);
 
     const response = NextResponse.json({ success: true, user }, { status: 200 });
     response.cookies.set(USER_COOKIE_NAME, token, {
@@ -47,8 +79,16 @@ export async function POST(request: NextRequest) {
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
-      maxAge: 60 * 60 * 24 * 30,
+      ...(shouldRemember ? { maxAge: SESSION_PERSISTENT_MAX_AGE_SECONDS } : {}),
     });
+    if (!request.cookies.get(CSRF_COOKIE_NAME)?.value) {
+      response.cookies.set(CSRF_COOKIE_NAME, generateCsrfToken(), {
+        httpOnly: false,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+      });
+    }
 
     return response;
   } catch (error) {
