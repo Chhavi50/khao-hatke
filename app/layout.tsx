@@ -4,7 +4,7 @@ import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
 import { CompareProvider } from "@/components/compare-provider";
 import { FavoritesProvider } from "@/components/favorites-provider";
-import { CompareBar } from "@/components/compare-bar";
+import { CompareBar, CompareBottomSpacer } from "@/components/compare-bar";
 import { MobileNav } from "@/components/mobile-nav";
 import "./globals.css";
 
@@ -12,6 +12,12 @@ export const metadata: Metadata = {
   title: "Khao Hatke — Find food. Compare deals. Eat better.",
   description:
     "Discover cafes and restaurants, compare prices and offers, and find the best place to eat.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "192x192" },
+    ],
+  },
 };
 
 export default function RootLayout({
@@ -25,8 +31,11 @@ export default function RootLayout({
         <CompareProvider>
           <FavoritesProvider>
             <Navbar />
-            <main className="flex-1 pb-24 md:pb-16">{children}</main>
-            <Footer />
+            <main className="flex-1 pb-12 md:pb-16">{children}</main>
+            <div className="pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
+              <Footer />
+              <CompareBottomSpacer />
+            </div>
             <CompareBar />
             <MobileNav />
           </FavoritesProvider>

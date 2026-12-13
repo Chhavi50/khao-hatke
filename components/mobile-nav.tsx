@@ -44,7 +44,7 @@ export function MobileNav() {
   return (
     <nav
       aria-label="Mobile Bottom Navigation"
-      className="fixed inset-x-0 bottom-0 z-40 block md:hidden pb-safe px-3 pb-2 pt-1"
+      className="fixed inset-x-0 bottom-0 z-40 block md:hidden px-3 pt-1 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >
       <div className="mx-auto max-w-md rounded-2xl border border-white/10 bg-[#161310]/90 px-3 py-2 shadow-2xl backdrop-blur-xl">
         <ul className="flex items-center justify-around">
