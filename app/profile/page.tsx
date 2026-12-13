@@ -3,10 +3,22 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserRound, Heart, Scale, MapPin, Info, ArrowRight, LogOut, CheckCircle2 } from "lucide-react";
+import {
+  UserRound,
+  Heart,
+  Scale,
+  ArrowRight,
+  LogOut,
+  CheckCircle2,
+  Calendar,
+  Pencil,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
 import { useFavorites } from "@/components/favorites-provider";
 import { useCompare } from "@/components/compare-provider";
-import { AuthPanel, type AuthUser } from "@/components/auth-panel";
+import type { AuthUser } from "@/components/auth-panel";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 export default function ProfilePage() {
   const router = useRouter();
@@ -16,38 +28,102 @@ export default function ProfilePage() {
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
+  const [isEditing, setIsEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSuccess, setProfileSuccess] = useState<string | null>(null);
+
   const loadUser = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      const res = await fetch("/api/auth/profile", { cache: "no-store" });
+      if (res.status === 401) {
+        router.replace("/login?redirect=/profile");
+        return;
+      }
       if (res.ok) {
-        const data = (await res.json()) as { authenticated?: boolean; user?: AuthUser | null };
-        setAuthUser(data.authenticated && data.user ? data.user : null);
+        const data = (await res.json()) as { user?: AuthUser | null };
+        if (data.user) {
+          setAuthUser(data.user);
+          setEditName(data.user.name);
+        }
       }
     } catch {
       // Ignore transient fetch errors
     } finally {
       setIsCheckingAuth(false);
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     void loadUser();
-    window.addEventListener("khao-auth-change", loadUser);
-    return () => window.removeEventListener("khao-auth-change", loadUser);
   }, [loadUser]);
+
+  async function handleSaveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setProfileError(null);
+    setProfileSuccess(null);
+
+    if (editName.trim().length < 2) {
+      setProfileError("Full name must be at least 2 characters.");
+      return;
+    }
+
+    setIsSavingProfile(true);
+    try {
+      const res = await fetch("/api/auth/profile", {
+        method: "PATCH",
+        headers: csrfHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ name: editName.trim() }),
+      });
+      const data = (await res.json()) as { user?: AuthUser; error?: string };
+      if (!res.ok || !data.user) {
+        throw new Error(data.error || "Failed to update profile.");
+      }
+      setAuthUser(data.user);
+      setEditName(data.user.name);
+      setIsEditing(false);
+      setProfileSuccess("Profile updated successfully.");
+      window.dispatchEvent(new Event("khao-auth-change"));
+    } catch (err) {
+      setProfileError((err as Error).message);
+    } finally {
+      setIsSavingProfile(false);
+    }
+  }
 
   async function handleLogout() {
     setIsLoggingOut(true);
     try {
-      await fetch("/api/auth/logout", { method: "POST" });
+      await fetch("/api/auth/logout", { method: "POST", headers: csrfHeaders() });
       setAuthUser(null);
       window.dispatchEvent(new Event("khao-auth-change"));
       await refreshFavorites();
+      router.push("/");
       router.refresh();
     } finally {
       setIsLoggingOut(false);
     }
   }
+
+  if (isCheckingAuth || !authUser) {
+    return (
+      <div className="mx-auto flex min-h-[60vh] max-w-4xl items-center justify-center px-4 py-12">
+        <div className="flex items-center gap-2 text-sm text-ink-soft">
+          <Loader2 className="h-4 w-4 animate-spin text-chili" />
+          <span>Loading your profile...</span>
+        </div>
+      </div>
+    );
+  }
+
+  const createdDateFormatted = authUser.createdAt
+    ? new Date(authUser.createdAt).toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      })
+    : "Unavailable";
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
@@ -55,73 +131,137 @@ export default function ProfilePage() {
       <div className="max-w-2xl">
         <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper-dim px-3 py-1 text-xs font-semibold text-ink-soft">
           <UserRound className="h-3.5 w-3.5 text-curry-600" />
-          <span>{authUser ? "Signed-In Food Passport" : "Local Food Passport"}</span>
+          <span>Customer Account</span>
         </div>
         <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-ink sm:text-5xl">
-          {authUser ? `Welcome, ${authUser.name}` : "Your Profile & Saved Data"}
+          Welcome, {authUser.name}
         </h1>
-        <p className="mt-4 text-base leading-relaxed text-ink-soft">
-          {authUser
-            ? `Signed in as ${authUser.email}. Your saved favorites are synced to your account.`
-            : "Sign in or create an account below to sync your saved places, or continue using local-first storage."}
+        <p className="mt-3 text-base leading-relaxed text-ink-soft">
+          Manage your profile details, saved favorites, and restaurant reviews.
         </p>
       </div>
 
-      {/* Account Status / Login & Signup Panel */}
-      {!isCheckingAuth && (
-        <div className="mt-8">
-          {authUser ? (
-            <div className="glass-card flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-curry/30 bg-curry/10 p-6 shadow-sm backdrop-blur-md">
-              <div className="flex items-center gap-3.5">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-tr from-chili to-amber-500 text-lg font-bold text-white shadow-glow-orange">
-                  {authUser.name.charAt(0).toUpperCase()}
+      {/* Account Card */}
+      <div className="mt-8 glass-card rounded-3xl border border-curry/30 bg-[#16120E]/90 p-6 shadow-card backdrop-blur-md">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-chili to-amber-500 text-xl font-bold text-white shadow-glow-orange">
+              {authUser.name.charAt(0).toUpperCase()}
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-display text-lg font-bold text-ink">{authUser.name}</p>
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                  <CheckCircle2 className="h-3 w-3" /> Active
                 </span>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-display text-base font-bold text-ink">{authUser.name}</p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
-                      <CheckCircle2 className="h-3 w-3" /> Active
-                    </span>
-                  </div>
-                  <p className="text-xs text-ink-soft">{authUser.email}</p>
-                </div>
               </div>
+              <p className="mt-0.5 text-sm text-ink-soft">{authUser.email}</p>
+              <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-ink-soft/80">
+                <Calendar className="h-3.5 w-3.5 text-amber-400" />
+                <span>Member since {createdDateFormatted}</span>
+              </p>
+            </div>
+          </div>
 
+          <div className="flex flex-wrap items-center gap-2">
+            {!isEditing && (
               <button
                 type="button"
-                onClick={handleLogout}
-                disabled={isLoggingOut}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#16120E] px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-chili/40 hover:bg-chili/10 hover:text-white disabled:opacity-50"
+                onClick={() => {
+                  setIsEditing(true);
+                  setEditName(authUser.name);
+                  setProfileError(null);
+                  setProfileSuccess(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-amber-500/40 hover:text-white"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>{isLoggingOut ? "Signing out..." : "Sign Out"}</span>
+                <Pencil className="h-3.5 w-3.5" />
+                <span>Edit Profile</span>
               </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-7">
-                <AuthPanel
-                  onSuccess={(user) => {
-                    setAuthUser(user);
-                    void refreshFavorites();
-                  }}
+            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-[#120E0A] px-4 py-2 text-xs font-semibold text-stone-200 transition-colors hover:border-chili/40 hover:bg-chili/10 hover:text-white disabled:opacity-50"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>{isLoggingOut ? "Signing out..." : "Logout"}</span>
+            </button>
+          </div>
+        </div>
+
+        {profileError && (
+          <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl border border-chili/40 bg-chili/10 p-3 text-xs text-chili">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{profileError}</span>
+          </div>
+        )}
+
+        {profileSuccess && (
+          <div role="status" className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{profileSuccess}</span>
+          </div>
+        )}
+
+        {isEditing && (
+          <form onSubmit={handleSaveProfile} className="mt-5 border-t border-white/10 pt-5 space-y-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="profile-name" className="block text-xs font-semibold text-ink">
+                  Full Name
+                </label>
+                <input
+                  id="profile-name"
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={80}
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#120E0A] px-3.5 py-2.5 text-sm text-ink focus:border-amber-500 focus:outline-none"
                 />
               </div>
-              <div className="glass-card lg:col-span-5 flex items-start gap-3 rounded-3xl border border-curry/30 bg-curry/10 p-5 shadow-sm backdrop-blur-md">
-                <Info className="mt-0.5 h-5 w-5 shrink-0 text-curry" />
-                <div className="text-xs sm:text-sm text-ink-soft leading-relaxed">
-                  <strong className="text-ink font-semibold">Local-First Option:</strong> You can also browse,
-                  bookmark favorites, and compare bills without signing in using your browser storage.
-                </div>
+              <div>
+                <label htmlFor="profile-email" className="block text-xs font-semibold text-ink-soft">
+                  Email Address (read-only)
+                </label>
+                <input
+                  id="profile-email"
+                  type="email"
+                  disabled
+                  value={authUser.email}
+                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#120E0A]/50 px-3.5 py-2.5 text-sm text-ink-soft cursor-not-allowed"
+                />
               </div>
             </div>
-          )}
-        </div>
-      )}
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsEditing(false);
+                  setProfileError(null);
+                }}
+                className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-ink-soft hover:text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingProfile}
+                className="orange-glow-btn inline-flex items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-bold text-white shadow-glow-orange disabled:opacity-50"
+              >
+                {isSavingProfile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Save Changes</span>
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
 
       {/* Activity / Stats Cards */}
       <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2">
-        {/* Saved Favorites Card */}
         <div className="glass-card flex flex-col justify-between rounded-3xl border border-white/10 bg-[#16120E]/85 p-6 shadow-card backdrop-blur-md transition-all duration-300 hover:border-chili/30">
           <div>
             <div className="flex items-center justify-between">
@@ -146,7 +286,6 @@ export default function ProfilePage() {
           </Link>
         </div>
 
-        {/* Active Comparisons Card */}
         <div className="glass-card flex flex-col justify-between rounded-3xl border border-white/10 bg-[#16120E]/85 p-6 shadow-card backdrop-blur-md transition-all duration-300 hover:border-chili/30">
           <div>
             <div className="flex items-center justify-between">
@@ -158,38 +297,17 @@ export default function ProfilePage() {
             <h3 className="mt-4 font-display text-lg font-bold text-ink">Comparison Queue</h3>
             <p className="mt-1 text-xs text-ink-soft leading-relaxed">
               {selectedIds.length === 0
-                ? "No places currently staged for side-by-side comparison."
-                : `Comparing ${selectedIds.length} restaurant${selectedIds.length === 1 ? "" : "s"} side-by-side.`}
+                ? "No restaurants queued for comparison yet."
+                : `${selectedIds.length} restaurant${selectedIds.length === 1 ? "" : "s"} ready in your comparison table.`}
             </p>
           </div>
           <Link
             href="/compare"
             className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-chili hover:text-orange-400 transition-colors"
           >
-            <span>Open comparison table</span>
+            <span>Go to compare engine</span>
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
-        </div>
-      </div>
-
-      {/* Preferences & Regions */}
-      <div className="glass-card mt-10 rounded-3xl border border-white/10 bg-[#16120E]/85 p-6 backdrop-blur-md">
-        <h3 className="font-display text-base font-bold text-ink">Service Region &amp; City Selection</h3>
-        <p className="mt-1 text-xs text-ink-soft">
-          Khao Hatke currently benchmarks restaurants, menu items, and delivery pricing across:
-        </p>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {["Chandigarh", "Mohali", "Panchkula", "Delhi"].map((city) => (
-            <Link
-              key={city}
-              href={`/restaurants?city=${encodeURIComponent(city)}`}
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-semibold text-ink transition-all hover:border-chili/40 hover:bg-white/10 hover:text-white"
-            >
-              <MapPin className="h-3.5 w-3.5 text-chili" />
-              <span>{city}</span>
-            </Link>
-          ))}
         </div>
       </div>
     </div>
