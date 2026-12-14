@@ -10,7 +10,8 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env.local") });
 // Never send real OTP emails during automated tests
 vi.mock("@/lib/email", () => ({
   isEmailConfigured: () => true,
-  sendOtpEmail: vi.fn(async () => {}),
+  sendOtpEmail: vi.fn(async () => { }),
+  sendWelcomeEmail: vi.fn(async () => { }),
 }));
 
 import {
@@ -140,7 +141,7 @@ describe("Khao Hatke Core Integration & Auth Tests", () => {
   it("5. OTP verification rejects an incorrect OTP", async () => {
     const otps = await getOtpVerificationsCollection();
     const now = new Date();
-    const realOtp = "654321";
+    const realOtp = "123456";
 
     await otps.insertOne({
       id: crypto.randomUUID(),
@@ -190,7 +191,7 @@ describe("Khao Hatke Core Integration & Auth Tests", () => {
 
     const req = jsonPostRequest("http://localhost:3000/api/auth/login", {
       email: loginTestEmail,
-      password: "WrongPassword@999",
+      password: "WrongPassword@123",
     });
 
     const res = await loginPOST(req);
@@ -347,7 +348,7 @@ describe("Khao Hatke Core Integration & Auth Tests", () => {
 
     const req = jsonPostRequest("http://localhost:3000/api/auth/login", {
       email: wrongPwEmail,
-      password: "IncorrectPass@999",
+      password: "ValidPass@999",
     });
 
     const res = await loginPOST(req);

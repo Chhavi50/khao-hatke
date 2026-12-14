@@ -17,6 +17,7 @@ const COLUMNS = [
       { label: "About Khao Hatke", href: "/about" },
       { label: "How it works", href: "/#how-it-works" },
       { label: "Contact", href: "/contact" },
+      { label: "Admin Console", href: "/admin/login" },
     ],
   },
   {

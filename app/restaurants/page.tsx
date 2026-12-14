@@ -243,24 +243,6 @@ export default function RestaurantsPage() {
         )}
       </div>
 
-      {/* API Key setup notice — shown prominently when key is missing */}
-      {providerNotice && providerNotice.includes("GOOGLE_PLACES_API_KEY") && (
-        <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-950/50 p-4 text-xs text-amber-200 backdrop-blur-md">
-          <p className="font-bold text-amber-300 mb-1">⚙ Live restaurant data requires API setup</p>
-          <p className="text-amber-200/80 leading-relaxed">
-            <span className="font-mono text-amber-300">GOOGLE_PLACES_API_KEY</span> is not configured.
-            To enable live listings from Google Places:
-          </p>
-          <ol className="mt-2 list-decimal list-inside space-y-1 text-amber-200/70">
-            <li>Enable <strong className="text-amber-300">Places API (New)</strong> in <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer" className="underline hover:text-amber-100">Google Cloud Console</a></li>
-            <li>Create an API key under <em>APIs &amp; Services → Credentials</em></li>
-            <li>Add <span className="font-mono text-amber-300">GOOGLE_PLACES_API_KEY=&lt;your-key&gt;</span> to <code>.env.local</code></li>
-            <li>Restart the dev server (<span className="font-mono">npm run dev</span>)</li>
-          </ol>
-          <p className="mt-2 text-amber-200/50">Currently showing curated demonstration data.</p>
-        </div>
-      )}
-
       {apiError && (
         <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-chili/30 bg-chili/10 p-3 text-xs text-chili backdrop-blur-md">
           <span>{apiError}</span>

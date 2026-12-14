@@ -190,3 +190,39 @@ export async function findPublishedRestaurantsByIds(
       (r.active ?? true)
   );
 }
+
+export async function getAllAdminRestaurants(): Promise<Restaurant[]> {
+  if (isMongoConfigured()) {
+    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const docs = await collection.find({}).sort({ updatedAt: -1, createdAt: -1 }).toArray();
+    return docs.map((doc) => mapMongoRestaurant(doc as Restaurant & { _id?: unknown }));
+  }
+
+  return [...getLocalStore()];
+}
+
+export async function createAdminRestaurant(restaurant: Restaurant): Promise<Restaurant> {
+  if (isMongoConfigured()) {
+    const collection = await withTimeout(getRestaurantsCollection(), 4000);
+    await collection.insertOne(restaurant);
+    return restaurant;
+  }
+
+  const store = getLocalStore();
+  store.unshift(restaurant);
+  return restaurant;
+}
+
+export async function deleteAdminRestaurant(idOrSlug: string): Promise<boolean> {
+  if (isMongoConfigured()) {
+    const collection = await withTimeout(getRestaurantsCollection(), 4000);
+    const result = await collection.deleteOne({ $or: [{ id: idOrSlug }, { slug: idOrSlug }] });
+    return result.deletedCount > 0;
+  }
+
+  const store = getLocalStore();
+  const idx = store.findIndex((r) => r.id === idOrSlug || r.slug === idOrSlug);
+  if (idx === -1) return false;
+  store.splice(idx, 1);
+  return true;
+}
