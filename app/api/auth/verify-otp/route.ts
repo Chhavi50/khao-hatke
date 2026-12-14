@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getOtpVerificationsCollection, getUsersCollection, withTimeout } from "@/lib/mongodb";
+import {
+  getOtpVerificationsCollection,
+  getUsersCollection,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import {
   checkAuthRateLimit,
   getClientIp,
@@ -47,7 +52,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
+    const otps = await withTimeout(getOtpVerificationsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const record = await otps.findOne(
       { email, purpose: "signup", used: false },
       { sort: { createdAt: -1 } }
@@ -102,7 +107,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const users = await withTimeout(getUsersCollection(), 4000);
+    const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const existing = await users.findOne({ email });
     if (existing) {
       await otps.updateOne({ id: record.id }, { $set: { used: true } });

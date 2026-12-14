@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOtpVerificationsCollection, withTimeout } from "@/lib/mongodb";
+import {
+  getOtpVerificationsCollection,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import {
   checkAuthRateLimit,
   getClientIp,
@@ -43,7 +47,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
+    const otps = await withTimeout(getOtpVerificationsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const record = await otps.findOne(
       { email, purpose: "password_reset", used: false },
       { sort: { createdAt: -1 } }

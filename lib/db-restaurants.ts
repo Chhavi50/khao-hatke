@@ -1,4 +1,9 @@
-import { getRestaurantsCollection, isMongoConfigured, withTimeout } from "@/lib/mongodb";
+import {
+  getRestaurantsCollection,
+  isMongoConfigured,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import { restaurants as demoRestaurants } from "@/data/restaurants";
 import type { Restaurant } from "@/types";
 
@@ -46,7 +51,7 @@ export async function findPublishedRestaurants(
   const { query = "", city = "", category, limit = 50 } = options;
 
   if (isMongoConfigured()) {
-    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const collection = await withTimeout(getRestaurantsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
 
     const mongoFilter: Record<string, unknown> = {
       published: { $ne: false },
@@ -135,7 +140,7 @@ export async function findPublishedRestaurantByIdOrSlug(
   if (!idOrSlug) return null;
 
   if (isMongoConfigured()) {
-    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const collection = await withTimeout(getRestaurantsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const doc = await collection.findOne({
       $or: [{ id: idOrSlug }, { slug: idOrSlug }],
       published: { $ne: false },
@@ -164,7 +169,7 @@ export async function findPublishedRestaurantsByIds(
   if (!Array.isArray(ids) || ids.length === 0) return [];
 
   if (isMongoConfigured()) {
-    const collection = await withTimeout(getRestaurantsCollection(), 3500);
+    const collection = await withTimeout(getRestaurantsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const docs = await collection
       .find({
         $or: [{ id: { $in: ids } }, { slug: { $in: ids } }],
