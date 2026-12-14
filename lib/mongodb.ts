@@ -24,12 +24,14 @@ const globalWithMongo = global as typeof globalThis & MongoGlobal;
 
 let clientPromise: Promise<MongoClient> | null = null;
 
+export const MONGODB_COLLECTION_TIMEOUT_MS = 15_000;
+
 export function getMongoUri(): string {
   return process.env.MONGODB_URI?.trim() || "";
 }
 
 export function getDbName(): string {
-  return process.env.MONGODB_DB?.trim() || "khao_hatke";
+  return process.env.MONGODB_DB?.trim() || "khao-hatke";
 }
 
 export function isMongoConfigured(): boolean {
@@ -74,9 +76,9 @@ export async function getMongoClient(): Promise<MongoClient> {
   const clientOptions = {
     maxPoolSize: 10,
     minPoolSize: 1,
-    serverSelectionTimeoutMS: 5000,
-    connectTimeoutMS: 5000,
-    socketTimeoutMS: 10000,
+    serverSelectionTimeoutMS: 10_000,
+    connectTimeoutMS: 10_000,
+    socketTimeoutMS: 20_000,
   };
 
   if (process.env.NODE_ENV === "development") {
@@ -105,7 +107,7 @@ export async function getMongoClient(): Promise<MongoClient> {
 }
 
 export async function getMongoDb(): Promise<Db> {
-  const client = await withTimeout(getMongoClient(), 6000, "MongoDB client connection timed out");
+  const client = await withTimeout(getMongoClient(), 12_000, "MongoDB client connection timed out");
   return client.db(getDbName());
 }
 

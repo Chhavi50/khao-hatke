@@ -1,6 +1,11 @@
 import { getRestaurantById } from "@/lib/data";
 import { findPublishedRestaurantByIdOrSlug } from "@/lib/db-restaurants";
-import { getFavoritesCollection, isMongoConfigured, withTimeout } from "@/lib/mongodb";
+import {
+  getFavoritesCollection,
+  isMongoConfigured,
+  MONGODB_COLLECTION_TIMEOUT_MS,
+  withTimeout,
+} from "@/lib/mongodb";
 import {
   addFavorite as storeAddFavorite,
   isFavorited as storeIsFavorited,
@@ -22,7 +27,7 @@ export class FavoritesError extends Error {
 
 export async function listUserFavorites(userId: string): Promise<FavoritesListResponse> {
   if (isMongoConfigured()) {
-    const col = await withTimeout(getFavoritesCollection(), 3500);
+    const col = await withTimeout(getFavoritesCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const docs = await col.find({ userId }).sort({ createdAt: -1 }).toArray();
     const favorites: Favorite[] = docs.map((d) => ({
       userId: d.userId,
@@ -47,7 +52,7 @@ export async function addUserFavorite(userId: string, restaurantId: string): Pro
   await assertRestaurantExists(restaurantId);
 
   if (isMongoConfigured()) {
-    const col = await withTimeout(getFavoritesCollection(), 3500);
+    const col = await withTimeout(getFavoritesCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const existing = await col.findOne({ userId, restaurantId });
     if (existing) {
       throw new FavoritesError("Restaurant is already in favorites", 409, "DUPLICATE_FAVORITE");
@@ -72,7 +77,7 @@ export async function removeUserFavorite(userId: string, restaurantId: string): 
   assertValidRestaurantId(restaurantId);
 
   if (isMongoConfigured()) {
-    const col = await withTimeout(getFavoritesCollection(), 3500);
+    const col = await withTimeout(getFavoritesCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const res = await col.deleteOne({ userId, restaurantId });
     if (res.deletedCount === 0) {
       throw new FavoritesError("Favorite not found", 404, "FAVORITE_NOT_FOUND");

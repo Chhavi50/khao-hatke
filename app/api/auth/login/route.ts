@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getUsersCollection, withTimeout } from "@/lib/mongodb";
+import { getUsersCollection, MONGODB_COLLECTION_TIMEOUT_MS, withTimeout } from "@/lib/mongodb";
 import {
   checkAuthRateLimit,
   getClientIp,
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const users = await withTimeout(getUsersCollection(), 4000);
+    const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
     const user = await users.findOne({ email });
 
     if (!user || !user.isVerified) {
