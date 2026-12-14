@@ -115,15 +115,22 @@ export interface MenuItem {
   price: number;
   image: string;
   popular?: boolean;
+  servingSize?: string;
+  isAvailable?: boolean;
+  ingredients?: string[];
+  lastUpdated?: string;
 }
 
 export interface Review {
   id: string;
   restaurantId: string;
+  userId?: string;
   author: string;
   rating: number;
   text: string;
   date: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type SortKey =
@@ -140,6 +147,8 @@ export interface RestaurantFilters {
   priceBuckets: string[];
   minRating: number | null;
   maxDistanceKm: number | null;
+  serviceModes: OrderType[];
+  area?: string;
   openNow: boolean;
   offersOnly: boolean;
   vegOnly: boolean;
@@ -153,6 +162,8 @@ export const emptyFilters: RestaurantFilters = {
   priceBuckets: [],
   minRating: null,
   maxDistanceKm: null,
+  serviceModes: [],
+  area: "",
   openNow: false,
   offersOnly: false,
   vegOnly: false,
@@ -166,7 +177,22 @@ export type PriceVerificationStatus =
   | "verified_menu"
   | "verified_manual"
   | "demo_simulated"
-  | "estimated";
+  | "estimated"
+  | "indicative"
+  | "unavailable";
+
+export type PriceProvenanceStatus =
+  | "verified"
+  | "estimated"
+  | "indicative"
+  | "unavailable";
+
+export type PriceType =
+  | "menu_card"
+  | "fixed"
+  | "range"
+  | "aggregator_quote"
+  | "simulated";
 
 export const platformNames = [
   "Direct Dine-In",
@@ -194,7 +220,11 @@ export interface PriceRow {
   unavailableReason?: string;
   verificationStatus: PriceVerificationStatus;
   lastUpdated: string;
+  lastUpdatedAt?: string;
+  source?: string;
   sourceNote?: string;
+  priceType?: PriceType;
+  validUntil?: string;
 }
 
 export interface DishPriceComparison {
@@ -202,6 +232,13 @@ export interface DishPriceComparison {
   servingSize: string;
   description?: string;
   rows: PriceRow[];
+}
+
+export interface CompareBundleItem {
+  restaurant: Restaurant;
+  menu: MenuItem[];
+  priceComparisons: DishPriceComparison[];
+  deals: Deal[];
 }
 
 export type DealCategoryKey =
@@ -213,14 +250,29 @@ export type DealCategoryKey =
   | "biggest-savings"
   | "popular";
 
+export type DealSortKey = "best-value" | "biggest-discount" | "lowest-price" | "ending-soon";
+
+export type DealPriceSource = "verified" | "estimated" | "demo_simulated";
+
 export interface Deal {
   id: string;
   restaurantId: string;
   title: string;
+  description?: string;
   platform: string;
   originalPrice: number;
   currentPrice: number;
+  startsAt?: string; // ISO date
   expiresAt: string; // ISO date
+  couponCode?: string;
+  terms?: string;
+  published?: boolean;
+  active?: boolean;
+  archived?: boolean;
+  archivedAt?: string;
+  priceSource?: DealPriceSource;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export const MAX_COMPARE = 3;

@@ -7,18 +7,24 @@ import { getAuthenticatedUserFromCookies } from "@/lib/user-auth";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Sign In or Sign Up | Khao Hatke",
-  description: "Sign in or create a Khao Hatke account to save your favorite restaurants and deals.",
+  title: "Sign In | Khao Hatke",
+  description: "Sign in to your Khao Hatke account to manage favorites and reviews.",
 };
+
+function getSafeRedirect(raw?: string): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/profile";
+  return raw;
+}
 
 export default function LoginPage({
   searchParams,
 }: {
-  searchParams?: { mode?: string };
+  searchParams?: { mode?: string; redirect?: string };
 }) {
+  const safeRedirect = getSafeRedirect(searchParams?.redirect);
   const existingUser = getAuthenticatedUserFromCookies();
   if (existingUser) {
-    redirect("/profile");
+    redirect(safeRedirect);
   }
 
   const initialMode = searchParams?.mode === "signup" ? "signup" : "login";
@@ -41,7 +47,7 @@ export default function LoginPage({
         </p>
       </div>
 
-      <AuthPanel initialMode={initialMode} redirectTo="/profile" />
+      <AuthPanel initialMode={initialMode} redirectTo={safeRedirect} />
     </div>
   );
 }

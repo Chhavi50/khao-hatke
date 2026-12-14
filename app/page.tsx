@@ -1,5 +1,6 @@
 import { restaurants as demoRestaurants } from "@/data/restaurants";
 import { getPublishedRestaurants } from "@/lib/db/restaurants";
+import { isMongoConfigured } from "@/lib/mongodb";
 import type { Restaurant } from "@/types";
 
 export const revalidate = 60;
@@ -27,9 +28,10 @@ function getSavings(restaurant: Restaurant): number {
 }
 
 export default async function HomePage() {
-  // 1. Fetch live published restaurants from database, with fallback to demo data
+  // 1. Fetch live published restaurants from database (demo fallback only in dev / unconfigured)
   const dbRestaurants = await getPublishedRestaurants();
-  const restaurants = dbRestaurants.length > 0 ? dbRestaurants : demoRestaurants;
+  const allowDemoFallback = !isMongoConfigured() || process.env.NODE_ENV !== "production";
+  const restaurants = dbRestaurants.length > 0 || !allowDemoFallback ? dbRestaurants : demoRestaurants;
 
   // 2. Sort restaurants by highest savings first for the deals section
   const deals = [...restaurants].sort((a, b) => getSavings(b) - getSavings(a));

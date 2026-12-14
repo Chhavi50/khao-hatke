@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const ADMIN_COOKIE_NAME = "khao_admin_session";
+const USER_COOKIE_NAME = "khao_user_session";
 const DEV_FALLBACK_SECRET = "dev_khao_hatke_fallback_secret_32chars_min";
 
 function getEdgeAuthSecret(): string | null {
@@ -38,7 +38,10 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return diff === 0;
 }
 
-async function verifySessionTokenEdge(token: string | undefined): Promise<boolean> {
+async function verifySessionTokenEdge(
+  token: string | undefined,
+  requiredRole?: "admin" | "customer"
+): Promise<boolean> {
   if (!token) return false;
   const parts = token.split(".");
   if (parts.length !== 2) return false;
@@ -63,31 +66,32 @@ async function verifySessionTokenEdge(token: string | undefined): Promise<boolea
       return false;
     }
 
-    const payload = JSON.parse(decodeBase64Url(body)) as { exp?: number };
-    return Boolean(payload.exp && Date.now() <= payload.exp);
+    const payload = JSON.parse(decodeBase64Url(body)) as { exp?: number; role?: string };
+    if (!payload.exp || Date.now() > payload.exp) return false;
+    if (requiredRole === "customer" && payload.role !== "customer") return false;
+    if (requiredRole === "admin" && payload.role === "customer") return false;
+    return true;
   } catch {
     return false;
   }
 }
 
 export async function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
 
-  if (pathname === "/admin/login") {
-    return NextResponse.next();
-  }
-
-  const token = request.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  const isValid = await verifySessionTokenEdge(token);
-
-  if (!isValid) {
-    const loginUrl = new URL("/admin/login", request.url);
-    return NextResponse.redirect(loginUrl);
+  if (pathname.startsWith("/profile")) {
+    const userToken = request.cookies.get(USER_COOKIE_NAME)?.value;
+    const isValidUser = await verifySessionTokenEdge(userToken, "customer");
+    if (!isValidUser) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirect", `${pathname}${search}`);
+      return NextResponse.redirect(loginUrl);
+    }
   }
 
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/admin/:path*"],
+  matcher: ["/profile/:path*"],
 };

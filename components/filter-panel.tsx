@@ -1,8 +1,8 @@
 "use client";
 
-import type { Cuisine, Feature, PerfectFor, RestaurantCategory, RestaurantFilters } from "@/types";
+import type { Cuisine, Feature, OrderType, PerfectFor, RestaurantCategory, RestaurantFilters } from "@/types";
 import { emptyFilters } from "@/types";
-import { PRICE_BUCKETS, RATING_OPTIONS, DISTANCE_OPTIONS } from "@/services/restaurant-search";
+import { PRICE_BUCKETS, RATING_OPTIONS, DISTANCE_OPTIONS, SERVICE_MODE_OPTIONS } from "@/services/restaurant-search";
 import { cn } from "@/lib/utils";
 
 const CATEGORIES: RestaurantCategory[] = ["Cafe", "Restaurant", "Fast Food", "Bakery", "Dessert"];
@@ -24,6 +24,8 @@ const FEATURES: Feature[] = ["Wifi", "Study Friendly", "Outdoor Seating", "Deliv
 interface FilterPanelProps {
   filters: RestaurantFilters;
   onChange: (filters: RestaurantFilters) => void;
+  hasUserLocation?: boolean;
+  availableAreas?: string[];
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -60,7 +62,12 @@ function Chip({
   );
 }
 
-export function FilterPanel({ filters, onChange }: FilterPanelProps) {
+export function FilterPanel({
+  filters,
+  onChange,
+  hasUserLocation = false,
+  availableAreas = [],
+}: FilterPanelProps) {
   function toggleArrayValue<T>(key: keyof RestaurantFilters, value: T) {
     const current = (filters[key] as unknown as T[]) ?? [];
     const next = current.includes(value)
@@ -144,20 +151,61 @@ export function FilterPanel({ filters, onChange }: FilterPanelProps) {
         </div>
       </Section>
 
-      <Section title="Distance">
+      <Section title="Dining Channel">
         <div className="flex flex-wrap gap-2">
-          {DISTANCE_OPTIONS.map((d) => (
+          {SERVICE_MODE_OPTIONS.map((m) => (
             <Chip
-              key={d.key}
-              active={filters.maxDistanceKm === d.key}
-              onClick={() =>
-                onChange({ ...filters, maxDistanceKm: filters.maxDistanceKm === d.key ? null : d.key })
-              }
+              key={m.key}
+              active={Boolean(filters.serviceModes?.includes(m.key))}
+              onClick={() => toggleArrayValue<OrderType>("serviceModes", m.key)}
             >
-              {d.label}
+              {m.label}
             </Chip>
           ))}
         </div>
+      </Section>
+
+      {availableAreas.length > 0 && (
+        <Section title="Area / Locality">
+          <div className="flex flex-wrap gap-2">
+            {availableAreas.slice(0, 10).map((areaName) => (
+              <Chip
+                key={areaName}
+                active={filters.area === areaName}
+                onClick={() =>
+                  onChange({
+                    ...filters,
+                    area: filters.area === areaName ? "" : areaName,
+                  })
+                }
+              >
+                {areaName}
+              </Chip>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      <Section title="Distance">
+        {hasUserLocation ? (
+          <div className="flex flex-wrap gap-2">
+            {DISTANCE_OPTIONS.map((d) => (
+              <Chip
+                key={d.key}
+                active={filters.maxDistanceKm === d.key}
+                onClick={() =>
+                  onChange({ ...filters, maxDistanceKm: filters.maxDistanceKm === d.key ? null : d.key })
+                }
+              >
+                {d.label}
+              </Chip>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-ink-soft/80">
+            Enable &ldquo;Use My Location&rdquo; above to filter by live GPS distance.
+          </p>
+        )}
       </Section>
 
       <Section title="Features">

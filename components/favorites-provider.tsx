@@ -9,9 +9,13 @@ import {
   useState,
 } from "react";
 import type { FavoritesListResponse } from "@/types";
+import type { AuthUser } from "@/components/auth-panel";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 interface FavoritesContextValue {
   favoriteIds: string[];
+  authUser: AuthUser | null;
+  isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
   isFavorited: (restaurantId: string) => boolean;
@@ -30,62 +34,50 @@ async function readErrorMessage(response: Response): Promise<string> {
   }
 }
 
-const FAVORITES_STORAGE_KEY = "khao_hatke_favorites";
-
-function parseStoredFavorites(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      return parsed.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
-    }
-  } catch {
-    // Malformed JSON handled gracefully
-  }
-  return [];
-}
-
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isHydrated, setIsHydrated] = useState(false);
-
-  // Read from localStorage on mount for immediate responsive UI
-  useEffect(() => {
-    try {
-      const stored = parseStoredFavorites(window.localStorage.getItem(FAVORITES_STORAGE_KEY));
-      if (stored.length > 0) {
-        setFavoriteIds(stored);
-      }
-    } catch (e) {
-      console.warn("[FavoritesProvider] Failed to read from localStorage:", e);
-    } finally {
-      setIsHydrated(true);
-    }
-  }, []);
 
   const refreshFavorites = useCallback(async () => {
     setIsLoading(true);
     setError(null);
 
     try {
+      const authRes = await fetch("/api/auth/me", { cache: "no-store" });
+      if (!authRes.ok) {
+        setAuthUser(null);
+        setIsAuthenticated(false);
+        setFavoriteIds([]);
+        return;
+      }
+
+      const authData = (await authRes.json()) as { authenticated?: boolean; user?: AuthUser | null };
+      if (!authData.authenticated) {
+        setAuthUser(null);
+        setIsAuthenticated(false);
+        setFavoriteIds([]);
+        return;
+      }
+
+      setAuthUser(authData.user ?? null);
+      setIsAuthenticated(true);
       const response = await fetch("/api/favorites", { cache: "no-store" });
+      if (response.status === 401) {
+        setAuthUser(null);
+        setIsAuthenticated(false);
+        setFavoriteIds([]);
+        return;
+      }
       if (!response.ok) {
         throw new Error(await readErrorMessage(response));
       }
       const data = (await response.json()) as FavoritesListResponse;
-      setFavoriteIds((prev) => {
-        // Merge server favorites with any locally saved favorites
-        const merged = Array.from(new Set([...prev, ...data.restaurantIds]));
-        try {
-          window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(merged));
-        } catch {}
-        return merged;
-      });
+      setFavoriteIds(Array.isArray(data.restaurantIds) ? data.restaurantIds : []);
     } catch (err) {
-      // If server fetch fails, preserve local storage favorites without failing the user experience
-      console.warn("[FavoritesProvider] Using local favorites due to fetch error:", err);
+      setError((err as Error).message);
     } finally {
       setIsLoading(false);
     }
@@ -93,6 +85,11 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void refreshFavorites();
+    const handleAuthChange = () => {
+      void refreshFavorites();
+    };
+    window.addEventListener("khao-auth-change", handleAuthChange);
+    return () => window.removeEventListener("khao-auth-change", handleAuthChange);
   }, [refreshFavorites]);
 
   const isFavorited = useCallback(
@@ -103,47 +100,70 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const toggleFavorite = useCallback(
     async (restaurantId: string): Promise<boolean> => {
       setError(null);
+
+      if (!isAuthenticated) {
+        const currentDest =
+          typeof window !== "undefined"
+            ? `${window.location.pathname}${window.location.search}`
+            : "/";
+        window.location.assign(`/login?redirect=${encodeURIComponent(currentDest)}`);
+        return false;
+      }
+
       const previous = favoriteIds;
       const alreadySaved = previous.includes(restaurantId);
-      const next = alreadySaved ? previous.filter((id) => id !== restaurantId) : [...previous, restaurantId];
+      const next = alreadySaved
+        ? previous.filter((id) => id !== restaurantId)
+        : [...previous, restaurantId];
 
       setFavoriteIds(next);
-      try {
-        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
-      } catch {}
 
       try {
         const response = alreadySaved
-          ? await fetch(`/api/favorites/${encodeURIComponent(restaurantId)}`, { method: "DELETE" })
+          ? await fetch(`/api/favorites/${encodeURIComponent(restaurantId)}`, {
+              method: "DELETE",
+              headers: csrfHeaders(),
+            })
           : await fetch("/api/favorites", {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: csrfHeaders({ "Content-Type": "application/json" }),
               body: JSON.stringify({ restaurantId }),
             });
+
+        if (response.status === 401) {
+          setIsAuthenticated(false);
+          setFavoriteIds([]);
+          const currentDest = `${window.location.pathname}${window.location.search}`;
+          window.location.assign(`/login?redirect=${encodeURIComponent(currentDest)}`);
+          return false;
+        }
 
         if (!response.ok) {
           throw new Error(await readErrorMessage(response));
         }
-        return true;
+
+        return !alreadySaved;
       } catch (err) {
-        // Keep the local state valid for demonstration even if network fails
-        console.warn("[FavoritesProvider] API sync failed, kept in local session:", err);
-        return true;
+        setFavoriteIds(previous);
+        setError((err as Error).message);
+        return alreadySaved;
       }
     },
-    [favoriteIds]
+    [favoriteIds, isAuthenticated]
   );
 
   const value = useMemo(
     () => ({
       favoriteIds,
+      authUser,
+      isAuthenticated,
       isLoading,
       error,
       isFavorited,
       toggleFavorite,
       refreshFavorites,
     }),
-    [favoriteIds, isLoading, error, isFavorited, toggleFavorite, refreshFavorites]
+    [favoriteIds, authUser, isAuthenticated, isLoading, error, isFavorited, toggleFavorite, refreshFavorites]
   );
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
@@ -151,6 +171,6 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
 
 export function useFavorites() {
   const ctx = useContext(FavoritesContext);
-  if (!ctx) throw new Error("useFavorites must be used within a FavoritesProvider");
+  if (!ctx) throw new Error("useFavorites must be used inside FavoritesProvider");
   return ctx;
 }

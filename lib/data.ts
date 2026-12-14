@@ -8,7 +8,6 @@ import {
 import { deals } from "@/data/deals";
 import type {
   Deal,
-  DealCategoryKey,
   MenuItem,
   PriceRow,
   Restaurant,
@@ -16,8 +15,6 @@ import type {
   DishPriceComparison,
 } from "@/types";
 import {
-  filterDealsByCategory,
-  searchDeals,
   sortByValueScore,
   sortBySavings,
   sortByExpiry,
@@ -169,16 +166,6 @@ export function getRestaurantsByIds(ids: string[]): Restaurant[] {
 
 function restaurantsById(): Map<string, Restaurant> {
   return new Map(restaurants.map((r) => [r.id, r]));
-}
-
-export function getDeals(): Deal[] {
-  return deals;
-}
-
-export function getDealsByCategory(category: DealCategoryKey, query = ""): Deal[] {
-  const byId = restaurantsById();
-  const searched = searchDeals(deals, byId, query);
-  return filterDealsByCategory(searched, byId, category);
 }
 
 export function getBestValueDeals(limit = 3): Deal[] {

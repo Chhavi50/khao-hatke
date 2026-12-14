@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Search, MapPin, UserRound, Menu, X, ArrowRight, LogIn } from "lucide-react";
-import type { AuthUser } from "@/components/auth-panel";
+import { Search, MapPin, UserRound, Menu, X, ArrowRight, LogIn, LogOut, UserPlus } from "lucide-react";
+import { useFavorites } from "@/components/favorites-provider";
+import { csrfHeaders } from "@/lib/csrf-client";
 
 const NAV_LINKS = [
   { label: "Discover", href: "/" },
@@ -13,35 +15,16 @@ const NAV_LINKS = [
   { label: "Deals", href: "/deals" },
   { label: "Favorites", href: "/favorites" },
   { label: "Compare", href: "/compare" },
-  { label: "Admin", href: "/admin" },
 ];
 
 export function Navbar() {
   const router = useRouter();
+  const { authUser } = useFavorites();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const headerRef = useRef<HTMLElement>(null);
-
-  const loadCurrentUser = useCallback(async () => {
-    try {
-      const res = await fetch("/api/auth/me", { cache: "no-store" });
-      if (res.ok) {
-        const data = (await res.json()) as { authenticated?: boolean; user?: AuthUser | null };
-        setAuthUser(data.authenticated && data.user ? data.user : null);
-      }
-    } catch {
-      // Ignore transient auth check errors
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadCurrentUser();
-    window.addEventListener("khao-auth-change", loadCurrentUser);
-    return () => window.removeEventListener("khao-auth-change", loadCurrentUser);
-  }, [loadCurrentUser]);
 
   // Close menus on Escape key
   useEffect(() => {
@@ -79,6 +62,17 @@ export function Navbar() {
     setIsSearchOpen(false);
   }
 
+  async function handleLogoutClick() {
+    try {
+      await fetch("/api/auth/logout", { method: "POST", headers: csrfHeaders() });
+      handleNavClick();
+      window.dispatchEvent(new Event("khao-auth-change"));
+      router.refresh();
+    } catch {
+      // Ignore transient logout error
+    }
+  }
+
   return (
     <header
       ref={headerRef}
@@ -89,19 +83,17 @@ export function Navbar() {
         <Link
           href="/"
           onClick={handleNavClick}
-          className="group flex items-center gap-2.5 transition-transform active:scale-95"
+          aria-label="Khao Hatke Home"
+          className="flex items-center shrink-0 transition-opacity hover:opacity-90 active:scale-95"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-tr from-chili via-orange-600 to-amber-500 shadow-glow-orange text-lg">
-            🍛
-          </span>
-          <div className="flex flex-col">
-            <span className="font-display text-xl font-black tracking-tight text-white transition-colors group-hover:text-amber-400">
-              Khao Hatke
-            </span>
-            <span className="text-[10px] font-medium tracking-wide text-stone-400">
-              Smart Food Discovery
-            </span>
-          </div>
+          <Image
+            src="/images/khao-hatke-logo.png"
+            alt="Khao Hatke"
+            width={202}
+            height={185}
+            priority
+            className="h-11 w-auto sm:h-12 object-contain"
+          />
         </Link>
 
         {/* Desktop Navigation Links */}
@@ -147,36 +139,50 @@ export function Navbar() {
             <span>Tricity &amp; Delhi</span>
           </Link>
 
-          {/* Profile / Auth Link */}
+          {/* Profile / Auth Links */}
           {authUser ? (
-            <Link
-              href="/profile"
-              onClick={handleNavClick}
-              aria-label="User profile and food passport"
-              className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 px-3 text-xs font-semibold text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
-            >
-              <UserRound className="h-4 w-4 text-amber-400" />
-              <span className="hidden sm:inline max-w-[90px] truncate">{authUser.name.split(" ")[0]}</span>
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/profile"
+                onClick={handleNavClick}
+                aria-label="User profile"
+                className="flex h-10 items-center gap-2 rounded-full border border-white/10 bg-gradient-to-b from-stone-800 to-stone-900 px-3 text-xs font-semibold text-stone-200 transition-all hover:border-orange-500/50 hover:text-white hover:shadow-[0_0_15px_rgba(249,115,22,0.3)] active:scale-95"
+              >
+                <UserRound className="h-4 w-4 text-amber-400" />
+                <span className="hidden sm:inline max-w-[90px] truncate">{authUser.name.split(" ")[0]}</span>
+              </Link>
+              <button
+                type="button"
+                onClick={() => void handleLogoutClick()}
+                aria-label="Logout"
+                className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-stone-200 transition-all hover:border-chili/50 hover:bg-chili/15 hover:text-white active:scale-95"
+              >
+                <LogOut className="h-3.5 w-3.5 text-chili" />
+                <span>Logout</span>
+              </button>
+            </div>
           ) : (
-            <Link
-              href="/login"
-              onClick={handleNavClick}
-              aria-label="Sign in or create account"
-              className="hidden sm:inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs font-semibold text-stone-100 transition-all hover:border-orange-500/50 hover:bg-orange-500/15 hover:text-white active:scale-95"
-            >
-              <LogIn className="h-3.5 w-3.5 text-orange-400" />
-              <span>Sign In</span>
-            </Link>
+            <div className="hidden sm:flex items-center gap-2">
+              <Link
+                href="/login"
+                onClick={handleNavClick}
+                aria-label="Login"
+                className="inline-flex h-10 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3.5 text-xs font-semibold text-stone-100 transition-all hover:border-orange-500/50 hover:bg-orange-500/15 hover:text-white active:scale-95"
+              >
+                <LogIn className="h-3.5 w-3.5 text-orange-400" />
+                <span>Login</span>
+              </Link>
+              <Link
+                href="/signup"
+                onClick={handleNavClick}
+                aria-label="Sign Up"
+                className="orange-glow-btn inline-flex h-10 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold text-white shadow-glow-orange transition-all hover:scale-[1.02] active:scale-95"
+              >
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>Sign Up</span>
+              </Link>
+            </div>
           )}
-
-          {/* Admin Dashboard Link */}
-          <Link
-            href="/admin"
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-400 hover:bg-orange-500 hover:text-white transition-colors"
-          >
-            <span>Admin</span>
-          </Link>
 
           {/* Mobile Hamburger Menu Toggle */}
           <button
@@ -249,30 +255,45 @@ export function Navbar() {
               <MapPin className="h-4 w-4 text-orange-500" />
               <span>Location: Tricity &amp; Delhi</span>
             </Link>
-            <Link
-              href={authUser ? "/profile" : "/login"}
-              onClick={handleNavClick}
-              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
-            >
-              {authUser ? (
-                <>
+            {authUser ? (
+              <>
+                <Link
+                  href="/profile"
+                  onClick={handleNavClick}
+                  className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
+                >
                   <UserRound className="h-4 w-4 text-amber-500" />
                   <span>{authUser.name} (Profile)</span>
-                </>
-              ) : (
-                <>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void handleLogoutClick()}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-chili transition-colors hover:bg-chili/10"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Logout</span>
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  onClick={handleNavClick}
+                  className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-medium text-stone-300 transition-colors hover:bg-white/[0.06]"
+                >
                   <LogIn className="h-4 w-4 text-orange-400" />
-                  <span>Sign In / Create Account</span>
-                </>
-              )}
-            </Link>
-            <Link
-              href="/admin"
-              onClick={handleNavClick}
-              className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-orange-400 transition-colors hover:bg-orange-500/10"
-            >
-              <span>⚙ Admin Management Dashboard</span>
-            </Link>
+                  <span>Login</span>
+                </Link>
+                <Link
+                  href="/signup"
+                  onClick={handleNavClick}
+                  className="flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-orange-400 transition-colors hover:bg-orange-500/10"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <span>Sign Up</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -187,7 +187,9 @@ export function RestaurantMap({
 
       const provenanceBadgeHtml = isGooglePlaces
         ? `<span style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; border-radius: 9999px; padding: 2px 7px; font-size: 10px; font-weight: 600;">Google Places • Live</span>`
-        : `<span style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; border-radius: 9999px; padding: 2px 7px; font-size: 10px; font-weight: 600;">Demo Listing</span>`;
+        : restaurant.listingSource === "verified_manual"
+        ? `<span style="background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; border-radius: 9999px; padding: 2px 7px; font-size: 10px; font-weight: 600;">Verified Listing</span>`
+        : `<span style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; border-radius: 9999px; padding: 2px 7px; font-size: 10px; font-weight: 600;">Directory Listing</span>`;
 
       const popupHtml = `
         <div style="width: 240px; padding: 12px; font-family: inherit;">

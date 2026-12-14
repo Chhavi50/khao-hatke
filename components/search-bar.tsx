@@ -1,11 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 import { LocationSelector } from "@/components/location-selector";
-import { getRestaurants } from "@/lib/data";
 import {
-  getSearchSuggestions,
   MAX_SEARCH_LENGTH,
   validateSearchQuery,
 } from "@/services/restaurant-search";
@@ -32,6 +30,7 @@ export function SearchBar({
   const [internalCity, setInternalCity] = useState("Chandigarh");
   const [error, setError] = useState<string | null>(null);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   const isControlled = value !== undefined;
@@ -49,10 +48,38 @@ export function SearchBar({
     setError(validateSearchQuery(next));
   }
 
-  const suggestions = useMemo(() => {
-    if (!showSuggestions) return [];
-    return getSearchSuggestions(getRestaurants(), query);
-  }, [query, showSuggestions]);
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!showSuggestions || !trimmed || validateSearchQuery(trimmed)) {
+      setSuggestions([]);
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ suggest: "1", q: trimmed });
+        if (currentCity && currentCity !== "All Cities") {
+          params.set("city", currentCity);
+        }
+        const res = await fetch(`/api/restaurants?${params.toString()}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data.suggestions)) {
+          setSuggestions(data.suggestions);
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, currentCity, showSuggestions]);
 
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {

@@ -12,7 +12,7 @@ import { MAX_COMPARE, type Restaurant } from "@/types";
 
 export default function FavoritesPage() {
   const router = useRouter();
-  const { favoriteIds, isLoading, error, refreshFavorites } = useFavorites();
+  const { favoriteIds, isAuthenticated, isLoading, error, refreshFavorites } = useFavorites();
   const { addToCompare } = useCompare();
   const [resolvedDynamic, setResolvedDynamic] = useState<Restaurant[]>([]);
 
@@ -86,6 +86,28 @@ export default function FavoritesPage() {
       {isLoading ? (
         <div className="mt-10 flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">
           <p className="text-sm text-ink-soft">Loading your favorites…</p>
+        </div>
+      ) : !isAuthenticated ? (
+        <div className="mt-10 flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">
+          <span className="text-4xl">🔒</span>
+          <h3 className="mt-4 font-display text-xl font-bold text-ink">Sign in to view your favorites</h3>
+          <p className="mt-1.5 max-w-sm text-sm text-ink-soft">
+            Your saved restaurants belong to your Khao Hatke account so they stay private and synced.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href="/login?redirect=/favorites"
+              className="orange-glow-btn inline-flex h-10 items-center justify-center rounded-full px-6 text-xs font-bold text-white shadow-glow-orange"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/signup?redirect=/favorites"
+              className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/5 px-6 text-xs font-semibold text-ink hover:bg-white/10"
+            >
+              Create Account
+            </Link>
+          </div>
         </div>
       ) : favoriteRestaurants.length === 0 ? (
         <div className="mt-10 flex flex-col items-center justify-center rounded-3xl border border-dashed border-white/15 bg-[#18130E]/60 px-6 py-20 text-center backdrop-blur-md">

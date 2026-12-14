@@ -1,4 +1,5 @@
-import type { Restaurant } from "@/types";
+import type { CompareBundleItem, Restaurant } from "@/types";
+import { calculateCostFromPriceRow, getBestApplicableDeal, resolvePriceProvenance } from "@/services/cost-calculator";
 
 /** Normalizes a value into 0–1 given the min/max across the compared set. Higher input = higher output. */
 function normalizeHigherIsBetter(value: number, min: number, max: number): number {
@@ -17,19 +18,25 @@ export interface BestMatchResult {
   reason: string;
 }
 
+export interface RestaurantValueMetrics {
+  restaurantId: string;
+  estimatedTotal: number | null;
+  additionalCharges: number;
+  discountApplied: number;
+  dataCompleteness: number; // 0..1
+  hasVerifiedPricing: boolean;
+  score: number;
+}
+
+export interface BestValueAnalysisResult {
+  restaurant: Restaurant;
+  reason: string;
+  metricsById: Record<string, RestaurantValueMetrics>;
+}
+
 /**
- * Picks the "Khao Hatke Pick" among the restaurants currently being
- * compared. This is a simple, transparent weighted score — not AI — so the
- * reasoning stays auditable:
- *
- *   score = normalizedRating   * 0.40
- *         + normalizedPrice    * 0.30   (cheaper priceForTwo scores higher)
- *         + normalizedDistance * 0.15   (closer scores higher)
- *         + normalizedSavings  * 0.15   (bigger listedPrice − bestPrice gap scores higher)
- *
- * All four inputs are normalized against the min/max of the restaurants
- * actually being compared, so the score is relative to this specific
- * comparison, not some global scale.
+ * Picks the "Khao Hatke Pick" among the restaurants currently being compared.
+ * Simple, transparent weighted score — not AI.
  */
 export function getBestMatch(restaurants: Restaurant[]): BestMatchResult | null {
   if (restaurants.length === 0) return null;
@@ -62,11 +69,11 @@ export function getBestMatch(restaurants: Restaurant[]): BestMatchResult | null 
     const normalizedPrice =
       r.priceForTwo !== null && Number.isFinite(r.priceForTwo)
         ? normalizeLowerIsBetter(r.priceForTwo, ...priceRange)
-        : 0.5; // Neutral score when price is unlisted
+        : 0.25; // Penalize unlisted price instead of giving neutral 0.5
     const normalizedDistance =
       r.distanceKm !== null && r.distanceKm !== undefined && Number.isFinite(r.distanceKm)
         ? normalizeLowerIsBetter(r.distanceKm, ...distanceRange)
-        : 0.5; // Neutral score when distance is unlisted
+        : 0.35;
     const savings =
       r.listedPrice !== null && r.bestPrice !== null && r.listedPrice > r.bestPrice
         ? r.listedPrice - r.bestPrice
@@ -94,4 +101,130 @@ export function getBestMatch(restaurants: Restaurant[]): BestMatchResult | null 
       : "Best overall balance of price, rating and distance.";
 
   return { restaurant: winner.restaurant, reason };
+}
+
+/**
+ * Transparent Best Value Analysis across full CompareBundleItem records.
+ * Evaluates:
+ *   - Total estimated expenditure (35%)
+ *   - Data completeness & verified provenance (25%)
+ *   - Applicable deal discounts (15%)
+ *   - Lower additional charges (10%)
+ *   - Customer rating (15%)
+ */
+export function getBestValueAnalysis(bundles: CompareBundleItem[]): BestValueAnalysisResult | null {
+  if (bundles.length === 0) return null;
+  if (bundles.length === 1) {
+    const r = bundles[0].restaurant;
+    return {
+      restaurant: r,
+      reason: "Add at least one more restaurant to compare total value side-by-side.",
+      metricsById: {
+        [r.id]: {
+          restaurantId: r.id,
+          estimatedTotal: r.bestPrice ?? r.priceForTwo,
+          additionalCharges: 0,
+          discountApplied: 0,
+          dataCompleteness: r.priceForTwo ? 0.5 : 0.25,
+          hasVerifiedPricing: false,
+          score: 1,
+        },
+      },
+    };
+  }
+
+  const rawEntries = bundles.map((bundle) => {
+    const allRows = bundle.priceComparisons.flatMap((pc) => pc.rows).filter((r) => r.isAvailable && r.itemPrice !== null);
+    const cheapestRow = [...allRows].sort((a, b) => (a.finalPrice ?? Infinity) - (b.finalPrice ?? Infinity))[0];
+    const { deal } = getBestApplicableDeal(bundle.deals, cheapestRow?.itemPrice ?? null);
+    const breakdown = calculateCostFromPriceRow(cheapestRow, deal);
+    const provenance = resolvePriceProvenance(cheapestRow);
+
+    const estimatedTotal = breakdown.estimatedTotal ?? bundle.restaurant.bestPrice ?? bundle.restaurant.priceForTwo ?? null;
+
+    // Measure data completeness (priceForTwo, dish rows, known charges, verified provenance)
+    let knownSignals = 0;
+    const totalSignals = 4;
+    if (bundle.restaurant.priceForTwo !== null && bundle.restaurant.priceForTwo > 0) knownSignals += 1;
+    if (cheapestRow && cheapestRow.itemPrice !== null) knownSignals += 1;
+    if (breakdown.isComplete) knownSignals += 1;
+    if (provenance.status === "verified") knownSignals += 1;
+
+    return {
+      restaurant: bundle.restaurant,
+      estimatedTotal,
+      additionalCharges: breakdown.totalAdditionalFees,
+      discountApplied: breakdown.applicableDiscount,
+      dataCompleteness: knownSignals / totalSignals,
+      hasVerifiedPricing: provenance.status === "verified",
+    };
+  });
+
+  const validTotals = rawEntries.map((e) => e.estimatedTotal).filter((v): v is number => v !== null && v > 0);
+  const totalRange = validTotals.length > 0 ? ([Math.min(...validTotals), Math.max(...validTotals)] as const) : ([500, 500] as const);
+  const feeValues = rawEntries.map((e) => e.additionalCharges);
+  const feeRange = [Math.min(...feeValues), Math.max(...feeValues)] as const;
+  const discountValues = rawEntries.map((e) => e.discountApplied);
+  const discountRange = [Math.min(...discountValues), Math.max(...discountValues)] as const;
+  const ratingValues = rawEntries.map((e) => e.restaurant.rating);
+  const ratingRange = [Math.min(...ratingValues), Math.max(...ratingValues)] as const;
+
+  const metricsById: Record<string, RestaurantValueMetrics> = {};
+  const scored = rawEntries.map((entry) => {
+    const normTotal =
+      entry.estimatedTotal !== null ? normalizeLowerIsBetter(entry.estimatedTotal, ...totalRange) : 0.15;
+    const normFees = normalizeLowerIsBetter(entry.additionalCharges, ...feeRange);
+    const normDiscount = normalizeHigherIsBetter(entry.discountApplied, ...discountRange);
+    const normRating = normalizeHigherIsBetter(entry.restaurant.rating, ...ratingRange);
+
+    const score =
+      normTotal * 0.35 +
+      entry.dataCompleteness * 0.25 +
+      normDiscount * 0.15 +
+      normFees * 0.1 +
+      normRating * 0.15;
+
+    metricsById[entry.restaurant.id] = {
+      restaurantId: entry.restaurant.id,
+      estimatedTotal: entry.estimatedTotal,
+      additionalCharges: entry.additionalCharges,
+      discountApplied: entry.discountApplied,
+      dataCompleteness: entry.dataCompleteness,
+      hasVerifiedPricing: entry.hasVerifiedPricing,
+      score,
+    };
+
+    return { entry, score, normTotal, normDiscount };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+  const winner = scored[0];
+
+  const reasons: string[] = [];
+  if (winner.normTotal >= 0.66 && winner.entry.estimatedTotal !== null) {
+    reasons.push(`lowest estimated total (₹${Math.round(winner.entry.estimatedTotal)})`);
+  }
+  if (winner.entry.hasVerifiedPricing) {
+    reasons.push("verified menu pricing");
+  }
+  if (winner.entry.dataCompleteness >= 0.75) {
+    reasons.push("complete fee breakdown");
+  }
+  if (winner.entry.discountApplied > 0) {
+    reasons.push(`₹${Math.round(winner.entry.discountApplied)} active deal discount`);
+  }
+  if (winner.entry.restaurant.rating >= 4.3) {
+    reasons.push(`${winner.entry.restaurant.rating.toFixed(1)}★ rating`);
+  }
+
+  const reason =
+    reasons.length > 0
+      ? `Selected for ${reasons.join(", ")}.`
+      : "Best transparent balance of estimated cost, data completeness, fees, and rating.";
+
+  return {
+    restaurant: winner.entry.restaurant,
+    reason,
+    metricsById,
+  };
 }

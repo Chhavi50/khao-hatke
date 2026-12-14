@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { getOrCreateUserId } from "@/lib/user-session";
+import { NextRequest, NextResponse } from "next/server";
+import { verifyRequestUserAuthAsync, verifySameOrigin } from "@/lib/user-auth";
 import {
   addUserFavorite,
   FavoritesError,
@@ -17,10 +17,19 @@ function handleFavoritesError(error: unknown) {
   return NextResponse.json({ error: "Internal server error", code: "INTERNAL_ERROR" }, { status: 500 });
 }
 
-export async function GET(): Promise<NextResponse<FavoritesListResponse | { error: string; code: string }>> {
+export async function GET(
+  request: NextRequest
+): Promise<NextResponse<FavoritesListResponse | { error: string; code: string }>> {
   try {
-    const userId = getOrCreateUserId();
-    const list = await listUserFavorites(userId);
+    const auth = await verifyRequestUserAuthAsync(request);
+    if (!auth.authenticated || !auth.user) {
+      return NextResponse.json(
+        { error: "Authentication required", code: "UNAUTHORIZED" },
+        { status: 401 }
+      );
+    }
+
+    const list = await listUserFavorites(auth.user.id);
     return NextResponse.json(list);
   } catch (error) {
     return handleFavoritesError(error);
@@ -28,10 +37,23 @@ export async function GET(): Promise<NextResponse<FavoritesListResponse | { erro
 }
 
 export async function POST(
-  request: Request
+  request: NextRequest
 ): Promise<NextResponse<FavoriteActionResponse | { error: string; code: string }>> {
   try {
-    const userId = getOrCreateUserId();
+    if (!verifySameOrigin(request)) {
+      return NextResponse.json(
+        { error: "Cross-origin request blocked", code: "FORBIDDEN" },
+        { status: 403 }
+      );
+    }
+
+    const auth = await verifyRequestUserAuthAsync(request);
+    if (!auth.authenticated || !auth.user) {
+      return NextResponse.json(
+        { error: "Please sign in to save favorites.", code: "UNAUTHORIZED" },
+        { status: 401 }
+      );
+    }
 
     let body: { restaurantId?: unknown };
     try {
@@ -50,7 +72,7 @@ export async function POST(
       );
     }
 
-    const favorite = await addUserFavorite(userId, body.restaurantId.trim());
+    const favorite = await addUserFavorite(auth.user.id, body.restaurantId.trim());
     return NextResponse.json(
       { favorite, restaurantId: favorite.restaurantId },
       { status: 201 }

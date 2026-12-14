@@ -1,6 +1,12 @@
-import { getPriceRows, getPopularDishes } from "@/lib/data";
-import type { Feature, Restaurant } from "@/types";
+import { getPriceRows, getPopularDishes, getDishPriceComparisons } from "@/lib/data";
+import type { CompareBundleItem, Feature, Restaurant } from "@/types";
 import { ComparisonRestaurantHeader } from "@/components/comparison-restaurant-header";
+import { ProvenanceBadge } from "@/components/cost-calculator-card";
+import {
+  calculateCostFromPriceRow,
+  getBestApplicableDeal,
+  resolvePriceProvenance,
+} from "@/services/cost-calculator";
 import { formatINR } from "@/lib/utils";
 
 const FEATURE_ROWS: { feature: Feature; label: string }[] = [
@@ -13,38 +19,74 @@ const FEATURE_ROWS: { feature: Feature; label: string }[] = [
 
 interface ComparisonTableProps {
   restaurants: Restaurant[];
+  bundles?: CompareBundleItem[];
   onRemove: (id: string) => void;
+  bestValueId?: string;
 }
 
-export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps) {
+export function ComparisonTable({
+  restaurants,
+  bundles,
+  onRemove,
+  bestValueId,
+}: ComparisonTableProps) {
   const rows = restaurants.map((restaurant) => {
-    const priceRows = getPriceRows(restaurant.id);
+    const bundle = bundles?.find((b) => b.restaurant.id === restaurant.id);
+    const comparisons = bundle?.priceComparisons ?? getDishPriceComparisons(restaurant.id);
+    const popularDish = bundle?.menu.find((m) => m.popular) ?? bundle?.menu[0] ?? getPopularDishes(restaurant.id)[0];
+
+    // Match price comparison to the flagship dish by name so dish name, portion, and price always align
+    const matchedComparison =
+      (popularDish
+        ? comparisons.find(
+            (c) => c.itemName.trim().toLowerCase() === popularDish.name.trim().toLowerCase()
+          )
+        : undefined) ?? comparisons[0];
+
+    const priceRows = matchedComparison?.rows ?? getPriceRows(restaurant.id);
     const availableRows = priceRows.filter(
-      (r) => r.isAvailable && r.finalPrice !== null && Number.isFinite(r.finalPrice)
+      (r) => r.isAvailable && r.itemPrice !== null && Number.isFinite(r.itemPrice)
     );
-    const cheapest = [...availableRows].sort(
-      (a, b) => (a.finalPrice ?? Infinity) - (b.finalPrice ?? Infinity)
-    )[0];
-    const dineInRow = availableRows.find(
-      (r) => r.orderType === "dine-in" || r.orderType === "takeaway"
-    );
+
+    const dineInRow = availableRows.find((r) => r.orderType === "dine-in");
+    const takeawayRow = availableRows.find((r) => r.orderType === "takeaway");
     const deliveryRows = availableRows.filter((r) => r.orderType === "delivery");
     const cheapestDelivery = [...deliveryRows].sort(
       (a, b) => (a.finalPrice ?? Infinity) - (b.finalPrice ?? Infinity)
     )[0];
-    const dish = getPopularDishes(restaurant.id)[0];
+
+    const cheapest = [...availableRows].sort(
+      (a, b) => (a.finalPrice ?? Infinity) - (b.finalPrice ?? Infinity)
+    )[0];
+
+    const dishName = matchedComparison?.itemName || popularDish?.name;
+    const dish = dishName ? { ...(popularDish || {}), name: dishName } : undefined;
+    const servingSize = matchedComparison?.servingSize || cheapest?.servingSize;
+    const { deal, discountAmount } = getBestApplicableDeal(
+      bundle?.deals ?? [],
+      cheapest?.itemPrice ?? null
+    );
+    const costBreakdown = calculateCostFromPriceRow(cheapest, deal);
+    const provenance = resolvePriceProvenance(cheapest);
+
     return {
       restaurant,
       cheapest,
       dineInRow,
+      takeawayRow,
       cheapestDelivery,
       dish,
+      servingSize,
+      deal,
+      discountAmount,
+      costBreakdown,
+      provenance,
     };
   });
 
-  // Check if all restaurants happen to share the same flagship dish AND identical serving sizes
+  // Fair comparability check: identical dish name AND serving size
   const dishNames = rows.map((r) => r.dish?.name?.trim().toLowerCase()).filter(Boolean);
-  const servingSizes = rows.map((r) => r.cheapest?.servingSize?.trim().toLowerCase()).filter(Boolean);
+  const servingSizes = rows.map((r) => r.servingSize?.trim().toLowerCase()).filter(Boolean);
 
   const sameDishName =
     dishNames.length === rows.length &&
@@ -59,10 +101,11 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
   const areDishesComparable = sameDishName && sameServingSize;
   const portionMismatch = sameDishName && !sameServingSize;
 
-  const finalPrices = rows.map((r) => r.cheapest?.finalPrice ?? Infinity);
+  const finalPrices = rows.map((r) => r.costBreakdown.estimatedTotal ?? Infinity);
   const validFinals = finalPrices.filter((p) => Number.isFinite(p));
   const bestFinal = validFinals.length > 0 ? Math.min(...validFinals) : Infinity;
-  const bestDishIndex = areDishesComparable && Number.isFinite(bestFinal) ? finalPrices.indexOf(bestFinal) : -1;
+  const bestDishIndex =
+    areDishesComparable && Number.isFinite(bestFinal) ? finalPrices.indexOf(bestFinal) : -1;
   const sortedFinals = [...validFinals].sort((a, b) => a - b);
   const savingsVsNextBestDish =
     areDishesComparable && sortedFinals.length > 1 && Number.isFinite(sortedFinals[1])
@@ -91,14 +134,68 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
 
   return (
     <div>
-      <div className="overflow-x-auto rounded-3xl border border-white/10 bg-[#16120E]/90 shadow-card backdrop-blur-md">
-        <table className="w-full min-w-[620px] border-collapse text-sm">
+      {/* Mobile Card Layout */}
+      <div className="space-y-4 md:hidden">
+        {rows.map((r) => {
+          const isBestValue = bestValueId === r.restaurant.id;
+          return (
+            <div
+              key={r.restaurant.id}
+              className={`rounded-3xl border p-4 space-y-3 bg-[#16120E]/90 ${
+                isBestValue ? "border-curry/50 shadow-glow-orange" : "border-white/10"
+              }`}
+            >
+              <ComparisonRestaurantHeader restaurant={r.restaurant} onRemove={() => onRemove(r.restaurant.id)} />
+              <div className="flex items-center justify-between text-xs border-t border-white/10 pt-2.5">
+                <span className="text-ink-soft">Provenance</span>
+                <ProvenanceBadge status={r.provenance.status} label={r.provenance.label} />
+              </div>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl bg-white/5 p-2.5">
+                  <span className="text-ink-soft block">Price for two</span>
+                  <span className="font-bold text-ink">
+                    {r.restaurant.priceForTwo ? formatINR(r.restaurant.priceForTwo) : "Unavailable"}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-white/5 p-2.5">
+                  <span className="text-ink-soft block">Estimated total</span>
+                  <span className="font-bold text-chili">
+                    {r.costBreakdown.estimatedTotal !== null ? formatINR(r.costBreakdown.estimatedTotal) : "Unavailable"}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-white/5 p-2.5">
+                  <span className="text-ink-soft block">Dine-in / Takeaway</span>
+                  <span className="font-semibold text-ink">
+                    {r.dineInRow?.itemPrice != null ? formatINR(r.dineInRow.itemPrice) : "Unavailable"} /{" "}
+                    {r.takeawayRow?.itemPrice != null ? formatINR(r.takeawayRow.itemPrice) : "Unavailable"}
+                  </span>
+                </div>
+                <div className="rounded-xl bg-white/5 p-2.5">
+                  <span className="text-ink-soft block">Delivery</span>
+                  <span className="font-semibold text-ink">
+                    {r.cheapestDelivery?.itemPrice != null ? formatINR(r.cheapestDelivery.itemPrice) : "Unavailable"}
+                  </span>
+                </div>
+              </div>
+              {r.deal && (
+                <p className="text-xs text-emerald-400 font-medium">
+                  Active deal: {r.deal.title} (Save {formatINR(r.discountAmount)})
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop Comparison Table */}
+      <div className="hidden md:block overflow-x-auto rounded-3xl border border-white/10 bg-[#16120E]/90 shadow-card backdrop-blur-md">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
           <caption className="sr-only">Side-by-side comparison of selected restaurants</caption>
           <thead>
             <tr>
               <th
                 scope="col"
-                className="sticky left-0 z-10 w-36 border-b border-white/10 bg-[#120E0B] p-3.5 text-left text-xs font-bold uppercase tracking-wider text-ink-soft"
+                className="sticky left-0 z-10 w-44 border-b border-white/10 bg-[#120E0B] p-3.5 text-left text-xs font-bold uppercase tracking-wider text-ink-soft"
               >
                 Restaurant
               </th>
@@ -114,7 +211,15 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
             </tr>
           </thead>
           <tbody>
-            {/* Price For Two */}
+            <ComparisonRow
+              label="Location"
+              values={rows.map((r) => `${r.restaurant.address || r.restaurant.city}${r.restaurant.distanceKm ? ` (${r.restaurant.distanceKm.toFixed(1)} km)` : ""}`)}
+            />
+            <ComparisonRow
+              label="Rating & reviews"
+              values={rows.map((r) => `⭐ ${r.restaurant.rating.toFixed(1)} (${r.restaurant.reviewCount.toLocaleString("en-IN")} reviews)`)}
+            />
+            <ComparisonRow label="Cuisine" values={rows.map((r) => r.restaurant.cuisines.join(", "))} />
             <ComparisonRow
               label="Price for two"
               values={rows.map((r) =>
@@ -125,100 +230,102 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
               bestIndex={bestPriceForTwoIndex}
               badgeText="Lowest"
             />
-
-            {/* Flagship Dish */}
             <ComparisonRow
-              label="Flagship dish"
+              label="Dish & portion"
               values={rows.map((r) =>
                 r.dish
-                  ? `${r.dish.name}${r.cheapest?.servingSize ? ` (${r.cheapest.servingSize})` : ""}`
-                  : "—"
-              )}
-            />
-
-            {/* In-Store Dine-in / Takeaway Price */}
-            <ComparisonRow
-              label="In-store (Dine-in)"
-              values={rows.map((r) =>
-                r.dineInRow && r.dineInRow.finalPrice !== null
-                  ? `${formatINR(r.dineInRow.finalPrice)} (${r.dineInRow.orderType === "takeaway" ? "Takeaway" : "Dine-in"})`
+                  ? `${r.dish.name}${r.servingSize ? ` (${r.servingSize})` : ""}`
                   : "Unavailable"
               )}
             />
-
-            {/* Delivery Platform Price */}
             <ComparisonRow
-              label="Delivery (Best app)"
+              label="Dine-in price"
               values={rows.map((r) =>
-                r.cheapestDelivery && r.cheapestDelivery.finalPrice !== null
-                  ? `${formatINR(r.cheapestDelivery.finalPrice)} (${r.cheapestDelivery.platform}${r.cheapestDelivery.verificationStatus === "demo_simulated" ? " · Simulated" : ""})`
+                r.dineInRow?.itemPrice != null ? formatINR(r.dineInRow.itemPrice) : "Unavailable"
+              )}
+            />
+            <ComparisonRow
+              label="Takeaway price"
+              values={rows.map((r) =>
+                r.takeawayRow?.itemPrice != null ? formatINR(r.takeawayRow.itemPrice) : "Unavailable"
+              )}
+            />
+            <ComparisonRow
+              label="Delivery price"
+              values={rows.map((r) =>
+                r.cheapestDelivery?.itemPrice != null
+                  ? `${formatINR(r.cheapestDelivery.itemPrice)} (${r.cheapestDelivery.platform})`
                   : "Unavailable"
               )}
             />
-
-            {/* Channel Savings Difference */}
             <ComparisonRow
-              label="In-store savings"
+              label="Packaging charge"
               values={rows.map((r) => {
-                if (
-                  r.dineInRow?.finalPrice !== null &&
-                  r.dineInRow?.finalPrice !== undefined &&
-                  r.cheapestDelivery?.finalPrice !== null &&
-                  r.cheapestDelivery?.finalPrice !== undefined
-                ) {
-                  const diff = r.cheapestDelivery.finalPrice - r.dineInRow.finalPrice;
-                  if (diff > 0) {
-                    return `Save ${formatINR(diff)} in-store`;
-                  }
-                  if (diff < 0) {
-                    return `Delivery is ${formatINR(Math.abs(diff))} less`;
-                  }
-                  return "Same price across channels";
-                }
-                return "Unavailable";
+                const pkg = r.cheapestDelivery?.packagingFee ?? r.takeawayRow?.packagingFee;
+                if (pkg === null || pkg === undefined) return "Unavailable";
+                return pkg > 0 ? formatINR(pkg) : "₹0";
               })}
             />
-
-            {/* Known Additional Fees on Delivery */}
             <ComparisonRow
-              label="Known delivery fee"
+              label="Delivery charge"
               values={rows.map((r) => {
-                if (!r.cheapestDelivery) return "—";
+                if (!r.cheapestDelivery) return "Unavailable";
                 const fee = r.cheapestDelivery.deliveryFee;
                 if (fee === null || fee === undefined) return "Unavailable";
                 return fee > 0 ? formatINR(fee) : "Free delivery";
               })}
             />
-
-            {/* Lowest Overall Flagship Price */}
             <ComparisonRow
-              label="Cheapest channel"
+              label="Taxes & fees"
+              values={rows.map((r) => {
+                const taxes = r.cheapest?.taxes;
+                const plat = r.cheapest?.platformFee;
+                if ((taxes === null || taxes === undefined) && (plat === null || plat === undefined)) {
+                  return "Unavailable";
+                }
+                const sum = (typeof taxes === "number" ? taxes : 0) + (typeof plat === "number" ? plat : 0);
+                return sum > 0 ? formatINR(sum) : "₹0";
+              })}
+            />
+            <ComparisonRow
+              label="Active deals"
               values={rows.map((r) =>
-                r.cheapest && r.cheapest.finalPrice !== null
-                  ? `${formatINR(r.cheapest.finalPrice)} via ${r.cheapest.platform}`
-                  : "—"
+                r.deal
+                  ? `${r.deal.title} (−${formatINR(r.discountAmount)})`
+                  : "No active deals"
+              )}
+            />
+            <ComparisonRow
+              label="Estimated total"
+              values={rows.map((r) =>
+                r.costBreakdown.estimatedTotal !== null
+                  ? `${formatINR(r.costBreakdown.estimatedTotal)} (${r.provenance.label})`
+                  : "Unavailable"
               )}
               bestIndex={bestDishIndex}
               badgeText="Best"
             />
+            <tr className="border-t border-white/10">
+              <th
+                scope="row"
+                className="sticky left-0 z-10 w-44 bg-[#120E0B] p-3.5 text-left text-xs font-semibold text-ink-soft"
+              >
+                Price provenance
+              </th>
+              {rows.map((r) => (
+                <td key={r.restaurant.id} className="border-l border-white/10 p-3.5 align-top text-xs">
+                  <ProvenanceBadge
+                    status={r.provenance.status}
+                    label={r.provenance.label}
+                    title={`Source: ${r.provenance.source} · ${r.provenance.freshness.freshnessLabel}`}
+                  />
+                  <span className="mt-1 block text-[11px] text-ink-soft/80">
+                    {r.provenance.source} · {r.provenance.freshness.freshnessLabel}
+                  </span>
+                </td>
+              ))}
+            </tr>
 
-            {/* General Restaurant Metrics */}
-            <ComparisonRow label="Rating" values={rows.map((r) => `⭐ ${r.restaurant.rating.toFixed(1)}`)} />
-            <ComparisonRow
-              label="Reviews"
-              values={rows.map((r) => r.restaurant.reviewCount.toLocaleString("en-IN"))}
-            />
-            <ComparisonRow label="Cuisine" values={rows.map((r) => r.restaurant.cuisines.join(", "))} />
-            <ComparisonRow
-              label="Distance"
-              values={rows.map((r) =>
-                r.restaurant.distanceKm !== null && r.restaurant.distanceKm !== undefined
-                  ? `${r.restaurant.distanceKm.toFixed(1)} km`
-                  : "Unavailable"
-              )}
-            />
-
-            {/* Features */}
             {FEATURE_ROWS.map(({ feature, label }) => (
               <ComparisonRow
                 key={feature}
@@ -233,9 +340,9 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
       {/* Actionable Savings / Comparison Summary Banner */}
       {rows.length > 1 && areDishesComparable && savingsVsNextBestDish > 0 && Number.isFinite(bestFinal) && (
         <div className="glass-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-curry/40 bg-curry/15 px-5 py-3.5 shadow-glow-orange">
-          <p className="text-sm font-bold text-curry">🟢 Best price: {formatINR(bestFinal)}</p>
+          <p className="text-sm font-bold text-curry">🟢 Best estimated total: {formatINR(bestFinal)}</p>
           <p className="text-sm font-semibold text-curry">
-            💰 You save {formatINR(savingsVsNextBestDish)} vs. the next best option for {rows[0]?.dish?.name}.
+            💰 Saves {formatINR(savingsVsNextBestDish)} vs. the next best option for {rows[0]?.dish?.name}.
           </p>
         </div>
       )}
@@ -243,7 +350,7 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
       {rows.length > 1 && portionMismatch && (
         <div className="glass-card mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-5 py-3.5 backdrop-blur-md">
           <p className="text-xs text-amber-300">
-            ⚖️ <strong>Portion Variance Notice:</strong> Compared venues offer {rows[0]?.dish?.name}, but portion sizes differ ({rows.map((r) => `${r.restaurant.name}: ${r.cheapest?.servingSize || "Standard portion"}`).join(" vs. ")}). Per-item direct savings claims are withheld to maintain fair baseline comparability.
+            ⚖️ <strong>Portion Variance Notice:</strong> Compared venues offer {rows[0]?.dish?.name}, but portion sizes differ ({rows.map((r) => `${r.restaurant.name}: ${r.servingSize || "Unspecified portion"}`).join(" vs. ")}). Direct per-item price comparisons are withheld to keep comparisons fair.
           </p>
         </div>
       )}
@@ -261,16 +368,8 @@ export function ComparisonTable({ restaurants, onRemove }: ComparisonTableProps)
         </div>
       )}
 
-      {rows.length > 1 && !areDishesComparable && (
-        <div className="glass-card mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-5 py-3.5 backdrop-blur-md">
-          <p className="text-xs text-ink-soft">
-            ℹ️ Direct multi-dish price comparisons (item price, delivery fees, packaging, and taxes) are calculated for each restaurant on its detail page. Khao Hatke never fabricates missing platform prices.
-          </p>
-        </div>
-      )}
-
       <p className="mt-3 text-xs text-ink-soft">
-        Prices reflect verified in-store benchmarks and simulated delivery estimates. Live aggregator delivery fees vary by user address.
+        Prices are not live real-time aggregator quotes. Unavailable fees are never counted as ₹0, and records older than 90 days or missing verification metadata are downgraded from Verified.
       </p>
     </div>
   );
@@ -291,7 +390,7 @@ function ComparisonRow({
     <tr className="border-t border-white/10">
       <th
         scope="row"
-        className="sticky left-0 z-10 w-36 bg-[#120E0B] p-3.5 text-left text-xs font-semibold text-ink-soft"
+        className="sticky left-0 z-10 w-44 bg-[#120E0B] p-3.5 text-left text-xs font-semibold text-ink-soft"
       >
         {label}
       </th>
