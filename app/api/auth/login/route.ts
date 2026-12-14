@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const users = await withTimeout(getUsersCollection(), 4000);
+    const users = await withTimeout(getUsersCollection(), 10000);
     const user = await users.findOne({ email });
 
     if (!user || !user.isVerified) {
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest) {
     const emailErr = ensureEmailReady();
     if (emailErr) return emailErr;
 
-    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
+    const otps = await withTimeout(getOtpVerificationsCollection(), 10000);
     const latestOtp = await otps.findOne(
       { email, purpose: "login", used: false },
       { sort: { createdAt: -1 } }
@@ -126,7 +126,11 @@ export async function POST(request: NextRequest) {
       });
     } catch (mailError) {
       await otps.deleteOne({ id: otpId }).catch(() => {});
-      throw mailError;
+      console.error("[POST /api/auth/login] Gmail SMTP error:", (mailError as Error).message);
+      return NextResponse.json(
+        { error: "Failed to send sign-in OTP email. Please check Gmail SMTP configuration." },
+        { status: 502 }
+      );
     }
 
     return NextResponse.json(
@@ -141,7 +145,20 @@ export async function POST(request: NextRequest) {
       { status: 200 }
     );
   } catch (error) {
-    console.error("[POST /api/auth/login] Error:", (error as Error).message);
+    const msg = (error as Error).message || "";
+    console.error("[POST /api/auth/login] Error:", msg);
+    if (msg.includes("AUTH_SECRET")) {
+      return NextResponse.json(
+        { error: "Server AUTH_SECRET is not configured in environment variables." },
+        { status: 503 }
+      );
+    }
+    if (msg.includes("MongoDB") || msg.includes("timed out")) {
+      return NextResponse.json(
+        { error: "Database connection failed. Check MONGODB_URI and Atlas Network Access (0.0.0.0/0)." },
+        { status: 503 }
+      );
+    }
     return NextResponse.json(
       { error: "Unable to sign in right now. Please try again." },
       { status: 500 }
