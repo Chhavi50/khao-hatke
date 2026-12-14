@@ -1,11 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import {
-  getOtpVerificationsCollection,
-  getUsersCollection,
-  MONGODB_COLLECTION_TIMEOUT_MS,
-  withTimeout,
-} from "@/lib/mongodb";
+import { getOtpVerificationsCollection, getUsersCollection, withTimeout } from "@/lib/mongodb";
 import { sendOtpEmail } from "@/lib/email";
 import {
   checkAuthRateLimit,
@@ -47,7 +42,11 @@ export async function POST(request: NextRequest) {
 
     const email = normalizeEmail(typeof parsed.data.email === "string" ? parsed.data.email : "");
     const purpose: OtpPurpose =
-      parsed.data.purpose === "password_reset" ? "password_reset" : "signup";
+      parsed.data.purpose === "password_reset"
+        ? "password_reset"
+        : parsed.data.purpose === "login"
+          ? "login"
+          : "signup";
 
     if (!isValidEmail(email)) {
       return NextResponse.json({ error: "Please provide a valid email address." }, { status: 400 });
@@ -61,7 +60,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const otps = await withTimeout(getOtpVerificationsCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
+    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
     const latest = await otps.findOne({ email, purpose }, { sort: { createdAt: -1 } });
 
     const now = new Date();
@@ -110,8 +109,44 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (purpose === "login") {
+      const users = await withTimeout(getUsersCollection(), 4000);
+      const user = await users.findOne({ email, isVerified: true });
+      if (!user || !latest) {
+        return NextResponse.json(
+          { error: "No pending sign-in found. Please sign in again." },
+          { status: 400 }
+        );
+      }
+
+      const otp = generateOtpCode();
+      const otpHash = hashOtpCode(otp, email, "login");
+      await otps.updateMany({ email, purpose: "login", used: false }, { $set: { used: true } });
+
+      await otps.insertOne({
+        id: crypto.randomUUID(),
+        email,
+        purpose: "login",
+        otpHash,
+        expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS),
+        createdAt: now,
+        lastSentAt: now,
+        attempts: 0,
+        used: false,
+        pendingRememberMe: latest.pendingRememberMe,
+      });
+
+      await sendOtpEmail({ to: email, name: user.name, otp, purpose: "login" });
+
+      return NextResponse.json({
+        success: true,
+        message: "A new sign-in code has been sent.",
+        cooldownSeconds: 60,
+      });
+    }
+
     // password_reset: generic response to avoid email enumeration
-    const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
+    const users = await withTimeout(getUsersCollection(), 4000);
     const user = await users.findOne({ email, isVerified: true });
 
     if (user) {

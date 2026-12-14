@@ -24,7 +24,7 @@ export interface PublicUser {
   lastLoginAt?: string | null;
 }
 
-export type OtpPurpose = "signup" | "password_reset";
+export type OtpPurpose = "signup" | "login" | "password_reset";
 
 export interface OtpVerificationDocument {
   id: string;
@@ -39,6 +39,7 @@ export interface OtpVerificationDocument {
   verifiedForReset?: boolean;
   pendingName?: string;
   pendingPasswordHash?: string;
+  pendingRememberMe?: boolean;
 }
 
 export interface FavoriteDocument {

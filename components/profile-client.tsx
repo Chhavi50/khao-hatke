@@ -67,7 +67,7 @@ export function ProfileClient({ user }: { user: PublicUser }) {
             <UserRound className="h-5 w-5" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-ink">MongoDB Account Active</p>
+            <p className="text-sm font-semibold text-ink">Account Active</p>
             <p className="text-xs text-ink-soft">
               Member since {new Date(user.createdAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}
             </p>

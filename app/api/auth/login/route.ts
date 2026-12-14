@@ -1,17 +1,20 @@
+import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getUsersCollection, MONGODB_COLLECTION_TIMEOUT_MS, withTimeout } from "@/lib/mongodb";
+import { getOtpVerificationsCollection, getUsersCollection, withTimeout } from "@/lib/mongodb";
+import { sendOtpEmail } from "@/lib/email";
 import {
   checkAuthRateLimit,
+  generateOtpCode,
   getClientIp,
+  hashOtpCode,
   isValidEmail,
   normalizeEmail,
+  OTP_EXPIRY_MS,
+  OTP_RESEND_COOLDOWN_MS,
   resetAuthRateLimit,
-  setUserSessionCookie,
-  signUserSessionToken,
-  toPublicUser,
   verifyPassword,
 } from "@/lib/user-auth";
-import { ensureMongoReady, parseJsonBody } from "@/lib/auth-http";
+import { ensureEmailReady, ensureMongoReady, parseJsonBody } from "@/lib/auth-http";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +58,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const users = await withTimeout(getUsersCollection(), MONGODB_COLLECTION_TIMEOUT_MS);
+    const users = await withTimeout(getUsersCollection(), 4000);
     const user = await users.findOne({ email });
 
     if (!user || !user.isVerified) {
@@ -75,24 +78,68 @@ export async function POST(request: NextRequest) {
 
     resetAuthRateLimit("login-email", email);
 
-    const nowIso = new Date().toISOString();
-    await users.updateOne(
-      { id: user.id },
-      { $set: { lastLoginAt: nowIso, updatedAt: nowIso } }
+    const emailErr = ensureEmailReady();
+    if (emailErr) return emailErr;
+
+    const otps = await withTimeout(getOtpVerificationsCollection(), 4000);
+    const latestOtp = await otps.findOne(
+      { email, purpose: "login", used: false },
+      { sort: { createdAt: -1 } }
     );
 
-    const updatedUser = { ...user, lastLoginAt: nowIso };
-    const { token, maxAgeSeconds } = signUserSessionToken(updatedUser, rememberMe);
+    const now = new Date();
+    if (latestOtp && now.getTime() - latestOtp.lastSentAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
+      const waitSeconds = Math.ceil(
+        (OTP_RESEND_COOLDOWN_MS - (now.getTime() - latestOtp.lastSentAt.getTime())) / 1000
+      );
+      return NextResponse.json(
+        { error: `Please wait ${waitSeconds}s before requesting another sign-in code.` },
+        { status: 429 }
+      );
+    }
 
-    const response = NextResponse.json(
+    const otp = generateOtpCode();
+    const otpHash = hashOtpCode(otp, email, "login");
+    const otpId = crypto.randomUUID();
+
+    await otps.updateMany({ email, purpose: "login", used: false }, { $set: { used: true } });
+
+    await otps.insertOne({
+      id: otpId,
+      email,
+      purpose: "login",
+      otpHash,
+      expiresAt: new Date(now.getTime() + OTP_EXPIRY_MS),
+      createdAt: now,
+      lastSentAt: now,
+      attempts: 0,
+      used: false,
+      pendingRememberMe: rememberMe,
+    });
+
+    try {
+      await sendOtpEmail({
+        to: email,
+        name: user.name,
+        otp,
+        purpose: "login",
+      });
+    } catch (mailError) {
+      await otps.deleteOne({ id: otpId }).catch(() => {});
+      throw mailError;
+    }
+
+    return NextResponse.json(
       {
         success: true,
-        user: toPublicUser(updatedUser),
+        requiresOtp: true,
+        email,
+        cooldownSeconds: 60,
+        expiresInSeconds: 300,
+        message: "Verification code sent to your email.",
       },
       { status: 200 }
     );
-    setUserSessionCookie(response, token, maxAgeSeconds);
-    return response;
   } catch (error) {
     console.error("[POST /api/auth/login] Error:", (error as Error).message);
     return NextResponse.json(

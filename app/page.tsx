@@ -11,6 +11,7 @@ import {
   DealsSection,
   CuratedVibesSection,
   HowItWorksSection,
+  AiRecommendationsSection,
 } from "@/components/home";
 
 /**
@@ -55,6 +56,9 @@ export default async function HomePage() {
 
       {/* 4. Popular Now Restaurants */}
       <PopularSection restaurants={popular.slice(0, 3)} />
+
+      {/* 5. AI Personalized Recommendations */}
+      <AiRecommendationsSection />
 
       {/* 5. Real Price Transparency Breakdown */}
       <PriceTransparencySection />

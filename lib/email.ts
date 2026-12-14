@@ -62,19 +62,27 @@ function buildOtpEmailTemplate(params: {
   purpose: OtpPurpose;
 }): { subject: string; html: string; text: string } {
   const safeName = escapeHtml(params.name || "Foodie");
-  const isSignup = params.purpose === "signup";
 
-  const subject = isSignup
-    ? `${params.otp} is your Khao Hatke verification code`
-    : `${params.otp} is your Khao Hatke password reset code`;
+  const subject =
+    params.purpose === "signup"
+      ? `${params.otp} is your Khao Hatke verification code`
+      : params.purpose === "login"
+        ? `${params.otp} is your Khao Hatke sign-in code`
+        : `${params.otp} is your Khao Hatke password reset code`;
 
-  const headline = isSignup
-    ? "Verify your email address"
-    : "Reset your password";
+  const headline =
+    params.purpose === "signup"
+      ? "Verify your email address"
+      : params.purpose === "login"
+        ? "Confirm your sign-in"
+        : "Reset your password";
 
-  const intro = isSignup
-    ? "Welcome to Khao Hatke! Enter this 6-digit verification code to activate your account and start discovering great food & deals."
-    : "We received a request to reset your Khao Hatke password. Enter this 6-digit verification code to continue.";
+  const intro =
+    params.purpose === "signup"
+      ? "Welcome to Khao Hatke! Enter this 6-digit verification code to activate your account and start discovering great food & deals."
+      : params.purpose === "login"
+        ? "Enter this 6-digit verification code to complete signing in to your Khao Hatke account."
+        : "We received a request to reset your Khao Hatke password. Enter this 6-digit verification code to continue.";
 
   const text = [
     `Hi ${params.name || "Foodie"},`,
@@ -164,6 +172,76 @@ export async function sendOtpEmail(params: {
 }): Promise<void> {
   const { transporter, fromAddress } = createGmailTransporter();
   const { subject, html, text } = buildOtpEmailTemplate(params);
+
+  await transporter.sendMail({
+    from: fromAddress,
+    to: params.to,
+    subject,
+    text,
+    html,
+  });
+}
+
+export async function sendWelcomeEmail(params: {
+  to: string;
+  name: string;
+}): Promise<void> {
+  const { transporter, fromAddress } = createGmailTransporter();
+  const safeName = escapeHtml(params.name || "Foodie");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
+
+  const subject = "Welcome to Khao Hatke!";
+  const text = [
+    `Hi ${params.name || "Foodie"},`,
+    "",
+    "Welcome to Khao Hatke! You're now signed in.",
+    "Discover top restaurants, compare deals across platforms, and save your favorite spots.",
+    "",
+    `Explore now: ${appUrl}`,
+    "",
+    "— Team Khao Hatke",
+  ].join("\n");
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Welcome to Khao Hatke</title>
+</head>
+<body style="margin:0;padding:0;background-color:#0C0A09;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#FDFBF7;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:#0C0A09;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background-color:#16120E;border:1px solid #29221C;border-radius:20px;overflow:hidden;">
+          <tr>
+            <td style="padding:28px 32px 20px;border-bottom:1px solid #29221C;background:linear-gradient(135deg,#1C1510 0%,#14110E 100%);">
+              <div style="font-size:20px;font-weight:800;color:#FDFBF7;">🍛 Khao Hatke</div>
+              <div style="font-size:11px;color:#A8A29E;margin-top:4px;">Find food. Compare deals. Eat better.</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;">
+              <h1 style="margin:0 0 12px;font-size:22px;font-weight:700;color:#FDFBF7;">Welcome, ${safeName}!</h1>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#A8A29E;">
+                Your sign-in to <strong style="color:#FDFBF7;">Khao Hatke</strong> was successful. Start exploring curated restaurants, comparing deals, and saving your favorite places.
+              </p>
+              <a href="${escapeHtml(appUrl)}" style="display:inline-block;padding:12px 22px;border-radius:12px;background-color:#F97316;color:#FFFFFF;font-size:13px;font-weight:700;text-decoration:none;">
+                Explore Restaurants
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:18px 32px;background-color:#110E0B;border-top:1px solid #29221C;font-size:11px;color:#78716C;text-align:center;">
+              © ${new Date().getFullYear()} Khao Hatke • Smart Food Discovery
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
 
   await transporter.sendMail({
     from: fromAddress,

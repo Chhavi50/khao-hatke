@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { MongoClient } from "mongodb";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,9 +51,18 @@ async function runSeed() {
   const db = client.db(dbName);
   const collection = db.collection("restaurants");
 
-  // Load static restaurants
-  const restaurantsModule = await import("../data/restaurants.ts");
-  const seedList = restaurantsModule.restaurants || [];
+  // Load static restaurants by transpiling data/restaurants.ts via TypeScript
+  const tsSource = fs.readFileSync(path.join(rootDir, "data", "restaurants.ts"), "utf8");
+  const { outputText } = ts.transpileModule(tsSource, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  });
+  const mod = { exports: {} };
+  vm.runInNewContext(outputText, { module: mod, exports: mod.exports });
+  const seedList = mod.exports.restaurants || [];
 
   console.log(`📋 Found ${seedList.length} restaurants to seed.`);
 
