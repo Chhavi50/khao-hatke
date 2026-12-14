@@ -5,6 +5,19 @@ if (typeof window !== "undefined") {
   throw new Error("lib/email.ts must only be used on the server.");
 }
 
+function getBrevoConfig(): { apiKey: string; senderEmail: string; senderName: string } | null {
+  const apiKey = process.env.BREVO_API_KEY?.trim() || "";
+  const senderEmail =
+    process.env.BREVO_SENDER_EMAIL?.trim() || process.env.GMAIL_USER?.trim() || "";
+  const senderName = process.env.BREVO_SENDER_NAME?.trim() || "Khao Hatke";
+
+  if (!apiKey || !senderEmail || apiKey.startsWith("replace-with-")) {
+    return null;
+  }
+
+  return { apiKey, senderEmail, senderName };
+}
+
 function getGmailCredentials(): { user: string; pass: string } | null {
   const user = process.env.GMAIL_USER?.trim() || "";
   const pass = (process.env.GMAIL_APP_PASSWORD?.trim() || "").replace(/\s+/g, "");
@@ -22,32 +35,99 @@ function getGmailCredentials(): { user: string; pass: string } | null {
 }
 
 export function isEmailConfigured(): boolean {
-  return Boolean(getGmailCredentials());
+  return Boolean(getBrevoConfig() || getGmailCredentials());
 }
 
-function createGmailTransporter() {
+async function sendViaBrevo(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<void> {
+  const config = getBrevoConfig();
+  if (!config) {
+    throw new Error("Brevo is not configured.");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+
+  try {
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "api-key": config.apiKey,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        sender: {
+          name: config.senderName,
+          email: config.senderEmail,
+        },
+        to: [{ email: params.to }],
+        subject: params.subject,
+        htmlContent: params.html,
+        textContent: params.text,
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`Brevo API error (${res.status}): ${errBody.slice(0, 200)}`);
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function sendViaGmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<void> {
   const creds = getGmailCredentials();
   if (!creds) {
     throw new Error(
-      "Gmail SMTP is not configured. Set GMAIL_USER and GMAIL_APP_PASSWORD in .env.local."
+      "Email service is not configured. Set BREVO_API_KEY + BREVO_SENDER_EMAIL (or GMAIL_USER + GMAIL_APP_PASSWORD)."
     );
   }
 
-  return {
-    fromAddress: `"Khao Hatke" <${creds.user}>`,
-    transporter: nodemailer.createTransport({
-      host: "smtp.gmail.com",
-      port: 465,
-      secure: true,
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-      auth: {
-        user: creds.user,
-        pass: creds.pass,
-      },
-    }),
-  };
+  const transporter = nodemailer.createTransport({
+    host: "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    auth: {
+      user: creds.user,
+      pass: creds.pass,
+    },
+  });
+
+  await transporter.sendMail({
+    from: `"Khao Hatke" <${creds.user}>`,
+    to: params.to,
+    subject: params.subject,
+    text: params.text,
+    html: params.html,
+  });
+}
+
+async function sendEmailMessage(params: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<void> {
+  if (getBrevoConfig()) {
+    await sendViaBrevo(params);
+    return;
+  }
+  await sendViaGmail(params);
 }
 
 function escapeHtml(text: string): string {
@@ -173,11 +253,8 @@ export async function sendOtpEmail(params: {
   otp: string;
   purpose: OtpPurpose;
 }): Promise<void> {
-  const { transporter, fromAddress } = createGmailTransporter();
   const { subject, html, text } = buildOtpEmailTemplate(params);
-
-  await transporter.sendMail({
-    from: fromAddress,
+  await sendEmailMessage({
     to: params.to,
     subject,
     text,
@@ -189,7 +266,6 @@ export async function sendWelcomeEmail(params: {
   to: string;
   name: string;
 }): Promise<void> {
-  const { transporter, fromAddress } = createGmailTransporter();
   const safeName = escapeHtml(params.name || "Foodie");
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim() || "http://localhost:3000";
 
@@ -246,8 +322,7 @@ export async function sendWelcomeEmail(params: {
 </body>
 </html>`;
 
-  await transporter.sendMail({
-    from: fromAddress,
+  await sendEmailMessage({
     to: params.to,
     subject,
     text,
